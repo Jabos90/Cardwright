@@ -582,16 +582,6 @@ class Handler(BaseHTTPRequestHandler):
         ws = workspace()
         if url.path == "/api/version":
             return self._json({"version": _version})
-        if url.path == "/api/support/events":  # "Save event data" in Options: a file to send
-            body = json.dumps(ws.event_report(), indent=1).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Disposition", 'attachment; filename="cardwright-event-data.json"')
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
-            return
         if url.path == "/api/jumpin/live":  # the offer being followed (no memory read here)
             if ws.card_db is None:
                 return self._json({"error": "card database not loaded", "events": []}, 409)

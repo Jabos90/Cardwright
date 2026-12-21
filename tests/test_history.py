@@ -350,19 +350,6 @@ def test_watcher_scans_after_a_reward(tmp_path, monkeypatch):
     assert calls == ["CampaignGraphTieredRewardNode"]
 
 
-def test_event_report_hides_course_ids(monkeypatch):
-    monkeypatch.setattr(workspace, "SCANS", workspace.DATA / "none")
-    ws = workspace.Workspace.load()
-    db = workspace.store()
-    db.put("event_claims", {"course-1@t": {"key": "course-1@t", "event": "MWM_Momir_20261215", "course": "course-1",
-                                          "at": "t", "cards": [1], "gold": 0, "gems": 0, "boosters": [], "wins": 1, "losses": 0}})
-    db.put("event_messages", {"k": {"at": "t", "name": "EventClaimPrize", "text": "{}"}})
-    r = ws.event_report()
-    text = json.dumps(r)
-    assert "course-1" not in text and r["event_claims"][0]["event"] == "MWM_Momir_20261215"
-    assert r["event_messages"] == [{"at": "t", "name": "EventClaimPrize", "text": "{}"}]
-
-
 def test_event_messages_capped_newest_first():
     msgs = {str(i): {"at": f"2026-12-{i:02d}", "name": "EventJoin", "text": "x" * 100} for i in range(1, 11)}
     kept = workspace._newest_within(msgs, 350)
@@ -536,14 +523,16 @@ def test_bug_report_zip(card_db):
     import io, sqlite3, zipfile
     db = workspace.store()
     db.put("jump_in_runs", {"k": {"course": "0f8b5a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b"}})
-    db.put("event_messages", {"m": {"x": 1}})  # "Save event data" sends these
+    db.put("event_messages", {"m": {"at": "t", "name": "EventClaimPrize",  # event replies kept across starts
+                                    "text": '{"CourseId":"1a2b3c4d-1c2d-4e5f-8a9b-0c1d2e3f4a5b"}'}})
     ws = workspace.Workspace(card_db=card_db)
     z = zipfile.ZipFile(io.BytesIO(ws.bug_report("It broke")))
     assert "report.txt" in z.namelist() and "cardwright/cardwright.db" in z.namelist()
     assert "It broke" in z.read("report.txt").decode()
     assert not any("CardDatabase" in n or "cache" in n for n in z.namelist())
     raw = z.read("cardwright/cardwright.db")
-    assert b"0f8b5a3e-1c2d" not in raw and b"jump_in_runs" in raw and b"event_messages" not in raw
+    assert b"0f8b5a3e-1c2d" not in raw and b"jump_in_runs" in raw
+    assert b"event_messages" in raw and b"EventClaimPrize" in raw and b"1a2b3c4d" not in raw  # ids replaced
     assert "Windows" not in z.read("report.txt").decode()
 
 

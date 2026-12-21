@@ -33,7 +33,7 @@ from .core.history import baseline, change, learn_collations, record, split, tra
 BAN_FORMAT = "HistoricBrawl"  # Arena's Brawl (the user's format); its ban list marks cards on EDHREC
 COMMANDER_BAN_FORMAT = "HistoricBrawlRanked"  # Ranked Brawl: cards that may not be the commander
 QUIET_TRIGGERS = {"BoosterChamber", "DeckBuilder", "Store"}  # scans after leaving these views
-EVENT_MESSAGES_MB = 5  # cleaned event replies kept for "Save event data": the newest 5 MB (about 40 events)
+EVENT_MESSAGES_MB = 5  # cleaned event replies kept for bug reports: the newest 5 MB (about 40 events)
 HISTORY_MAX_BYTES = 1 << 30  # 1 GB: past it the oldest History entries go (years of heavy play away)
 KEEP_SCANS = 5  # full scans kept: the newest is compared with the next; the rest are spares
 
@@ -232,7 +232,7 @@ class Workspace:
                 new.update({str(b["CollationId"]): b["SetCode"] for b in ws.log.inventory.boosters if b.get("SetCode")})
             if any(known.get(k) != v for k, v in new.items()):
                 db.put("collations", {**known, **new})
-            if ws.log.event_messages:  # for "Save event data" (Options): support for new events
+            if ws.log.event_messages:  # for bug reports: support for new events
                 kept = db.get("event_messages", {})
                 if ws.log.event_messages.keys() - kept.keys():
                     kept.update(ws.log.event_messages)
@@ -787,21 +787,6 @@ class Workspace:
                 return gain
         return {}
 
-    def event_report(self) -> dict:
-        """What "Save event data" writes: the cleaned event messages, the stored runs and prizes
-        (course ids replaced by short hashes) and History's change records (card ids and counts).
-        Nothing names the player."""
-        import hashlib
-        from . import __version__
-        db = store()
-        h = lambda s: hashlib.sha256(str(s).encode()).hexdigest()[:10]
-        runs = [{**r, "key": h(r["key"])} for r in db.get("jump_in_runs", {}).values()]
-        claims = [{**c, "key": h(c["key"]), "course": h(c["course"])} for c in db.get("event_claims", {}).values()]
-        return {"app": "cardwright", "version": __version__,
-                "event_messages": sorted(db.get("event_messages", {}).values(), key=lambda m: m["at"] or ""),
-                "jump_in_runs": runs, "event_claims": claims,
-                "changes": [{"at": t, "trigger": g, "record": r} for _, t, g, r in db.changes()]}
-
     def bug_report(self, description: str) -> bytes:
         """What "Report a bug" saves: a zip of what can help find a bug, nothing that names the
         player. From Arena's logs (Player.log, Player-prev.log) only the part Cardwright reads
@@ -809,8 +794,9 @@ class Workspace:
         logs, cleaned too; a copy of Cardwright's database (History's records, the decks, the last
         scan and what was learned) with every UUID turned into a short stand-in (the same one each
         time, so records still match); the settings; and a note with the player's words and
-        Cardwright's state. Files every Arena install has (the card database, its texts), the
-        event data "Save event data" sends and the picture caches are left out."""
+        Cardwright's state. The event replies kept across Arena starts (event_messages) are in it
+        too. Files every Arena install has (the card database, its texts) and the picture caches are
+        left out."""
         import hashlib, io, os, sqlite3, tempfile, zipfile
         from . import __version__
         from .logparse import excerpt
@@ -848,7 +834,6 @@ class Workspace:
                 stand_in = lambda m: "id-" + hashlib.sha256(m.group(0).lower().encode()).hexdigest()[:12]
                 dst.create_function("anon", 1, lambda v: UUID.sub(stand_in, v) if isinstance(v, str) else v)
                 with dst:
-                    dst.execute("DELETE FROM meta WHERE key = 'event_messages'")
                     dst.execute("DELETE FROM scans WHERE id < (SELECT max(id) FROM scans)")
                     for (table,) in dst.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
                         cols = [c[1] for c in dst.execute(f'PRAGMA table_info("{table}")') if c[2].upper() in ("TEXT", "")]
