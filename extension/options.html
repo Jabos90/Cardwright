@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 13px system-ui, sans-serif; margin: 0; padding: 12px 14px; max-width: 420px; color: #1d1d1f; }
+  h1 { font-size: 14px; margin: 0 0 8px; }
+  p { margin: 0 0 10px; color: #555; }
+  #status:has(+ #note:not([hidden])) { margin-bottom: 2px; }
+  .err { color: #c62828; } .ok { color: #2e7d32; } .warn { color: #b26a00; }
+  label { display: flex; gap: 8px; align-items: center; cursor: pointer; margin-bottom: 6px; }
+  ul { padding-left: 16px; margin: 8px 0 0; color: #555; }
+  form { margin: 0 0 12px; }
+  .row { display: flex; gap: 6px; }
+  .addr { display: inline-flex; align-items: center; border: 1px solid #8f8f9d; border-radius: 4px; background: Field; padding: 0 3px; }
+  .addr:focus-within { outline: 2px solid #0061e0; outline-offset: -1px; }
+  .addr input { border: 0; background: transparent; color: FieldText; font: inherit; font-variant-numeric: tabular-nums;
+    padding: 3px 2px; outline: none; text-align: center; box-sizing: content-box; width: 3ch; }
+  .addr input.port { width: 5ch; padding: 3px 4px; }
+  .addr input:focus { background: color-mix(in srgb, #0061e0 14%, transparent); border-radius: 2px; }
+  .addr span { color: #8f8f9d; width: .6ch; text-align: center; }
+  small { color: #777; }
+  @media (prefers-color-scheme: dark) { body { background: #2b2a33; color: #fbfbfe; } p, ul { color: #bbb; } .err { color: #ff8a80; } .ok { color: #69d08f; } .warn { color: #ffd54f; } }
+</style>
+</head>
+<body>
+  <h1>Cardwright</h1>
+  <p id="status">Checking…</p>
+  <p id="note" class="warn" hidden></p>
+  <form id="addr-form">
+    <div class="row"><span class="addr" id="addr" role="group" aria-label="Cardwright address"><input class="oct" aria-label="IP address, part 1" inputmode="numeric" maxlength="3" spellcheck="false"><span>.</span><input class="oct" aria-label="IP address, part 2" inputmode="numeric" maxlength="3" spellcheck="false"><span>.</span><input class="oct" aria-label="IP address, part 3" inputmode="numeric" maxlength="3" spellcheck="false"><span>.</span><input class="oct" aria-label="IP address, part 4" inputmode="numeric" maxlength="3" spellcheck="false"><span>:</span><input class="port" aria-label="Port" inputmode="numeric" maxlength="5" spellcheck="false"></span> <button>Save</button></div>
+    <small id="addr-msg">Must match Cardwright's data\settings.json.<br>If the port is busy, Cardwright finds a free one automatically.</small>
+  </form>
+  <label><input type="checkbox" id="red"> Red border on cards you don't own</label>
+  <label><input type="checkbox" id="cmd"> Mark commanders banned in Ranked Brawl</label>
+  <ul>
+    <li>Green border: owned on Arena</li>
+    <li>Dimmed: not on Arena</li>
+    <li>"Banned" band and red tint: banned in Brawl on Arena</li>
+    <li>"Banned in Ranked" band, at the top of its own page: banned as commander in Ranked Brawl</li>
+  </ul>
+  <script src="options.js"></script>
+</body>
+</html>

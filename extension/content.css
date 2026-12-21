@@ -1,0 +1,33 @@
+/* Cardwright marks on EDHREC card tiles. EDHREC's class names are generated, so the rules use
+   its data attribute and class-name parts. */
+[data-cardfaces-variant].cw-owned [class*="_faces"] img,
+html.cw-red [data-cardfaces-variant].cw-missing [class*="_faces"] img {
+  outline: 8px solid #2fbf71; outline-offset: -4px; border-radius: 4.75% / 3.5%;
+}
+html.cw-red [data-cardfaces-variant].cw-missing [class*="_faces"] img { outline-color: #e5484d; }
+
+/* not on Arena: dimmed and grey */
+[data-cardfaces-variant].cw-absent [class*="_faces"] img { filter: grayscale(1); opacity: .4; }
+
+/* banned in Brawl on Arena, or (at the top of its own page) banned as commander in Ranked Brawl:
+   a red tint and glow like Arena's own, and a band on top */
+[data-cardfaces-variant].cw-banned [class*="cardFront"] > [class*="_container"],
+html.cw-cmd [data-cardfaces-variant].cw-cmdban [class*="cardFront"] > [class*="_container"] {
+  position: relative; display: block; border-radius: 4.75% / 3.5%;
+  box-shadow: 0 0 18px 4px rgba(255, 45, 45, .7);
+}
+[data-cardfaces-variant].cw-banned [class*="cardFront"] > [class*="_container"]::before,
+html.cw-cmd [data-cardfaces-variant].cw-cmdban [class*="cardFront"] > [class*="_container"]::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit;
+  background: rgba(230, 30, 30, .45);
+}
+[data-cardfaces-variant].cw-banned [class*="cardFront"] > [class*="_container"]::after,
+html.cw-cmd [data-cardfaces-variant].cw-cmdban [class*="cardFront"] > [class*="_container"]::after {
+  content: "BANNED"; position: absolute; left: 0; right: 0; top: 44%; z-index: 2; pointer-events: none;
+  padding: 6px 0; background: rgba(190, 30, 40, .92); color: #fff; text-align: center;
+  font: 800 18px/1 system-ui, sans-serif; letter-spacing: .18em;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .5);
+}
+html.cw-cmd [data-cardfaces-variant].cw-cmdban:not(.cw-banned) [class*="cardFront"] > [class*="_container"]::after {
+  content: "BANNED IN RANKED"; letter-spacing: .1em; font-size: 15px;
+}

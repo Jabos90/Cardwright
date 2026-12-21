@@ -1,0 +1,24 @@
+[package]
+name = "cardwright-reader"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "Read-only reader of the card game client's collection from process memory."
+
+[lib]
+name = "cardwright_reader"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cardwright-reader"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Diagnostics_Debug", "Win32_System_Memory", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp"] }

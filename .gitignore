@@ -1,0 +1,17 @@
+# Local data: never commit user collection, decks, logs or caches
+data/
+!tests/data/
+samples/
+*.mtga
+*.log
+.venv/
+.cache/
+__pycache__/
+*.pyc
+.pytest_cache/
+reader/target/
+extension/node_modules/
+extension/web-ext-artifacts/
+dist/
+build/
+release/
