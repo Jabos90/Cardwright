@@ -2992,6 +2992,17 @@ async function openOptions() { await loadSetup(); if (!$("options").open) $("opt
 $("open-options").addEventListener("click", openOptions);
 $("o-close").addEventListener("click", () => $("options").close());
 $("options").addEventListener("cancel", (e) => { if (!setup?.done || !setup?.arena.ok) e.preventDefault(); });  // Esc: not before setup is done
+// a click outside the window closes it too (pressed and released outside, so a drag out of a field does not)
+{
+  const outside = (e) => { const r = $("options").getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+  let downOutside = false;
+  $("options").addEventListener("mousedown", (e) => { downOutside = e.target === $("options") && outside(e); });
+  $("options").addEventListener("click", (e) => {
+    if (downOutside && e.target === $("options") && outside(e) && setup?.done && setup?.arena.ok) $("options").close();
+    downOutside = false;
+  });
+}
 document.addEventListener("click", (e) => { if (e.target.closest("[data-open-options]")) { e.preventDefault(); openOptions(); } });
 loadSetup().then(async (s) => {
   if (location.hash === "#setup" || !s.done || !s.arena.ok) return openOptions();
