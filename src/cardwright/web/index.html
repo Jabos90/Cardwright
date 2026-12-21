@@ -548,6 +548,37 @@
   dialog#options { width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--line); border-radius: 12px;
     background: var(--bg); color: var(--text); box-shadow: 0 16px 48px rgba(0,0,0,.45); }
   dialog#options::backdrop { background: rgba(0,0,0,.5); }
+  /* the update pop-up: once per new version (docs/plan-updater.md) */
+  dialog#update-dlg { width: min(520px, calc(100vw - 32px)); padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--panel); color: var(--text); box-shadow: 0 16px 48px rgba(0,0,0,.45); }
+  dialog#update-dlg::backdrop { background: rgba(0,0,0,.5); }
+  dialog#update-dlg h2 { font-size: 17px; margin: 0 0 8px; }
+  dialog#update-dlg p { margin: 6px 0; }
+  dialog#update-dlg a, #s-updates a:not(.btn) { color: var(--accent); }
+  /* the release's notes, from GitHub: text only (headings, lists, bold, code, links) */
+  .u-notes { max-height: min(50vh, 420px); overflow: auto; margin-top: 10px; padding: 2px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 13px; }
+  .u-notes:empty { display: none; }
+  .u-notes h3 { font-size: 14px; margin: 10px 0 4px; } .u-notes ul { margin: 4px 0; padding-left: 20px; } .u-notes p { margin: 8px 0; }
+  .u-notes code { font-size: 12px; }
+  /* a newer Cardwright is out: a yellow dot on the gear, where Update is */
+  #open-options.has-update { position: relative; }
+  #open-options.has-update::after { content: ""; position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--warn); box-shadow: 0 0 0 2px var(--panel); }
+  .s-check-line { margin-top: 10px; }
+  .u-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .u-progress:empty { display: none; }
+  .u-progress { margin-top: 12px; } .u-progress.err { color: var(--err); }
+  /* progress bar with its text inside: light text on the track, dark text over the filled part */
+  .u-bar { position: relative; height: 26px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+  .u-bar-fill { position: absolute; inset: 0; background: var(--accent); transition: clip-path .3s ease; }
+  .u-bar-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12.5px; color: var(--text); white-space: nowrap; }
+  .u-bar-text.on-fill { color: var(--bg); transition: clip-path .3s ease; }  /* same weight: the halves must line up */
+  /* restarting: no way to measure it, so a stripe moves along the bar */
+  .u-bar.busy .u-bar-fill { clip-path: none !important; inset: 0 auto 0 0; width: 30%; border-radius: 6px;
+    background: color-mix(in srgb, var(--accent) 40%, transparent); animation: u-busy 1.6s ease-in-out infinite alternate; }
+  .u-bar.busy .u-bar-text.on-fill { display: none; }
+  @keyframes u-busy { from { left: 0; } to { left: 70%; } }
+  .u-reason { color: var(--muted); margin-top: 2px; }
   /* calibration: two options with the answer keys in their corners, "about equal" and "back" between them */
   dialog#calib { width: min(920px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text); box-shadow: 0 16px 48px rgba(0,0,0,.45); }
   dialog#calib::backdrop { background: rgba(0,0,0,.5); }
@@ -742,6 +773,10 @@
   <p class="o-intro hidden" id="o-intro">Cardwright reads your MTG Arena collection and decks on this computer, and ranks the packs and wildcard crafts that finish your decks. Two things to check first:</p>
     <div class="setup" id="tab-setup">
       <div class="s-card">
+        <h2 id="s-version">Version</h2>
+        <div id="s-updates"></div>
+      </div>
+      <div class="s-card">
         <h2>MTG Arena</h2>
         <div id="s-arena"></div>
       </div>
@@ -766,10 +801,6 @@
         <div id="s-ext"></div>
       </div>
       <div class="s-card">
-        <h2>Updates</h2>
-        <div id="s-updates"></div>
-      </div>
-      <div class="s-card">
         <h2>Report a bug</h2>
         <p class="s-muted">Describe what went wrong, then save the report and send it to Cardwright's developer.</p>
         <textarea id="s-bug" class="s-bug" rows="4" placeholder="What happened, and what did you expect?"></textarea>
@@ -779,6 +810,12 @@
       </div>
       <div class="s-done" id="s-done"><button class="btn primary">Get started</button></div>
     </div>
+</dialog>
+<dialog id="update-dlg" aria-labelledby="u-title">
+  <h2 id="u-title">Update available</h2>
+  <div class="u-notes" id="u-notes"></div>
+  <div class="u-progress" id="u-progress"></div>
+  <div class="u-btns"><button class="btn" id="u-later">Not now</button><button class="btn primary" id="u-go">Update</button></div>
 </dialog>
 <div class="preview hidden" id="preview"><img alt=""><div class="note"><b>Picture not available</b><span class="why"></span></div></div>
 <script>
@@ -2306,19 +2343,121 @@ function setIcon(code) {
 }
 function renderUpdates() {
   const u = setup.updates, x = $("s-updates"); x.replaceChildren();
-  x.append(el("div", { class: "s-status" }, el("span", { class: "s-ok", text: `✓ Cardwright ${u.current}` })));
+  $("s-version").textContent = `Version ${u.current}`;
+  $("open-options").classList.toggle("has-update", !!u.newer);
+  $("open-options").title = u.newer ? `Options: version ${u.latest} is available` : "Options";
   if (u.newer) x.append(el("div", { class: "s-update", text: `Version ${u.latest} is available.` }));
+  else if (u.enabled && u.published && u.checked && !u.error) x.append(el("div", { class: "s-status" }, el("span", { class: "s-ok", text: "✓ Up to date" })));
   if (u.error) x.append(el("p", { class: "s-muted", text: u.error }));
-  if (!u.published) return;  // no repository to ask yet: the version alone
+  if (!u.published) return;  // no repository to ask: the version alone
+  if (u.newer) {
+    let action;
+    if (u.installable) {
+      action = el("button", { class: "btn primary", id: "s-update-go", text: "Update" });
+      action.addEventListener("click", () => installUpdate());
+    } else action = el("a", { class: "btn primary", href: u.url, target: "_blank", rel: "noopener", text: "Download" });
+    x.append(el("div", { class: "s-row s-center" }, action, el("a", { href: u.url, target: "_blank", rel: "noopener", text: "What's new" })));
+    x.append(el("div", { class: "u-progress", id: "s-update-progress" }));
+  }
   const box = el("input", { type: "checkbox", id: "s-updates-on" }); box.checked = u.enabled;
   box.addEventListener("change", async () => {
     const r = await fetch("/api/setup/updates", { method: "POST", headers: { "X-Cardwright": "1", "Content-Type": "application/json" },
       body: JSON.stringify({ enabled: box.checked }) });
     if (r.ok) { setup = await r.json(); renderUpdates(); }
   });
-  x.append(el("div", { class: "s-row s-center" },
-    u.newer ? el("a", { class: "btn primary", href: u.url, target: "_blank", rel: "noopener", text: "Download" }) : null,
-    el("label", { class: "s-check" }, box, " Check for updates on launch")));
+  x.append(el("label", { class: "s-check s-check-line" }, box, " Check for updates on launch"));
+  if (update.running || update.err) showUpdateProgress();
+}
+// Release notes (Markdown from GitHub) as plain elements: headings, lists, paragraphs, **bold**,
+// `code` and https links. Never parsed as HTML.
+function notesInline(text) {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\))/).filter(Boolean).map((t) => {
+    let m;
+    if ((m = t.match(/^\*\*(.+)\*\*$/))) return el("b", { text: m[1] });
+    if ((m = t.match(/^`(.+)`$/))) return el("code", { text: m[1] });
+    if ((m = t.match(/^\[(.+)\]\((https:\/\/[^)\s]+)\)$/))) return el("a", { href: m[2], target: "_blank", rel: "noopener", text: m[1] });
+    if ((m = t.match(/^\[(.+)\]\(.+\)$/))) return m[1];
+    return t;
+  });
+}
+function renderNotes(box, md) {
+  box.replaceChildren();
+  let list = null, para = null;
+  for (const line of String(md || "").replace(/\r/g, "").split("\n")) {
+    let m;
+    if (!line.trim()) { list = para = null; continue; }
+    if ((m = line.match(/^#{1,6}\s+(.*)/))) { box.append(el("h3", {}, ...notesInline(m[1]))); list = para = null; }
+    else if ((m = line.match(/^\s*[-*]\s+(.*)/))) {
+      if (!list) { list = el("ul"); box.append(list); }
+      list.append(el("li", {}, ...notesInline(m[1]))); para = null;
+    } else {
+      if (!para) { para = el("p"); box.append(para); } else para.append(" ");
+      para.append(...notesInline(line.trim())); list = null;
+    }
+  }
+}
+// ---- update: pop-up once per version, progress, restart (docs/plan-updater.md) ----------------
+const update = { text: "", err: "", reason: "", running: false, pct: 0 };
+// update: { running, err, text, pct } — pct 0..1 draws a bar, null a moving one (restarting); err: text, then reason
+function showUpdateProgress() {
+  for (const id of ["u-progress", "s-update-progress"]) {
+    const p = $(id); if (!p) continue;
+    p.classList.toggle("err", !!update.err);
+    if (update.err) p.replaceChildren(el("div", { text: update.err }), update.reason ? el("div", { class: "u-reason", text: update.reason }) : null);
+    else if (update.running) {
+      const clip = update.pct == null ? "" : `inset(0 ${(100 - 100 * Math.min(1, update.pct)).toFixed(1)}% 0 0)`;
+      const fill = el("div", { class: "u-bar-fill" }), over = el("div", { class: "u-bar-text on-fill", text: update.text });
+      fill.style.clipPath = over.style.clipPath = clip;
+      p.replaceChildren(el("div", { class: "u-bar" + (update.pct == null ? " busy" : "") }, fill, el("div", { class: "u-bar-text", text: update.text }), over));
+    } else p.replaceChildren();
+  }
+  for (const id of ["u-go", "s-update-go", "u-later"]) if ($(id)) $(id).disabled = !!update.running;
+}
+function offerUpdate() {
+  const u = setup.updates;
+  if (!u.offer || $("options").open || $("update-dlg").open) return;
+  $("u-title").textContent = `Update ${u.latest} available`;
+  renderNotes($("u-notes"), u.notes);
+  $("u-go").textContent = u.installable ? "Update" : "Download";
+  $("update-dlg").showModal();
+}
+$("u-later").addEventListener("click", async () => {
+  $("update-dlg").close();
+  await fetch("/api/setup/updates", { method: "POST", headers: { "X-Cardwright": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ dismiss: setup.updates.latest }) });
+});
+$("u-go").addEventListener("click", () => {
+  if (setup.updates.installable) installUpdate();
+  else { window.open(setup.updates.url, "_blank", "noopener"); $("u-later").click(); }
+});
+const MB = (n) => (n / 1024 ** 2).toFixed(1);
+async function installUpdate() {
+  if (update.running) return;
+  Object.assign(update, { running: true, err: "", reason: "", text: "Downloading…", pct: 0 }); showUpdateProgress();
+  const post = await fetch("/api/update/install", { method: "POST", headers: { "X-Cardwright": "1" } });
+  let s = await post.json();
+  while (s.phase === "downloading" || s.phase === "installing") {
+    const pct = s.total ? s.done / s.total : 0;
+    update.text = s.phase === "downloading"
+      ? (s.total ? `Downloading… ${MB(s.done)} of ${MB(s.total)} MB` : `Downloading… ${MB(s.done)} MB`)
+      : `Installing… ${Math.round(100 * pct)}%`;
+    update.pct = pct; showUpdateProgress();
+    await new Promise(r => setTimeout(r, 300));
+    try { s = await (await plainFetch("/api/update")).json(); } catch { s = { phase: "restarting", version: s.version }; }
+  }
+  if (s.phase === "error") {
+    Object.assign(update, { running: false, err: "The update could not be installed", reason: s.error }); showUpdateProgress(); return;
+  }
+  // restarting: the server goes away, the new version comes up; then this page loads the new one
+  Object.assign(update, { text: "Restarting Cardwright…", pct: null }); showUpdateProgress();
+  for (let i = 0; i < 90; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    try {
+      const now = await (await plainFetch("/api/setup")).json();
+      if (now.updates.current === s.version) { location.reload(); return; }
+    } catch { /* not up yet */ }
+  }
+  Object.assign(update, { running: false, err: "Cardwright did not start again", reason: "Start Cardwright.exe yourself." }); showUpdateProgress();
 }
 function renderCache() {
   const c = setup.cache;
@@ -2859,7 +2998,14 @@ $("open-options").addEventListener("click", openOptions);
 $("o-close").addEventListener("click", () => $("options").close());
 $("options").addEventListener("cancel", (e) => { if (!setup?.done || !setup?.arena.ok) e.preventDefault(); });  // Esc: not before setup is done
 document.addEventListener("click", (e) => { if (e.target.closest("[data-open-options]")) { e.preventDefault(); openOptions(); } });
-loadSetup().then((s) => { if (location.hash === "#setup" || !s.done || !s.arena.ok) openOptions(); });
+loadSetup().then(async (s) => {
+  if (location.hash === "#setup" || !s.done || !s.arena.ok) return openOptions();
+  for (let i = 0; i < 20 && !setup.updates.checked; i++) {  // the check at launch may still be asking GitHub
+    await new Promise(r => setTimeout(r, 3000));
+    setup = await (await fetch("/api/setup")).json(); renderUpdates();
+  }
+  offerUpdate();
+});
 $("precons").addEventListener("change", filtersChanged);
 
 pickBtn.addEventListener("click", () => openPicker(pickList.classList.contains("hidden")));

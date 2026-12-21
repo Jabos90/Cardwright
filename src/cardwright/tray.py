@@ -135,6 +135,11 @@ class Tray:
         user32.DestroyMenu(menu)
         self._do(choice)
 
+    def close(self) -> None:
+        """Remove the icon and end run(), from any thread (the updater's restart)."""
+        if self.hwnd:
+            user32.PostMessageW(self.hwnd, WM_CLOSE, 0, 0)
+
     def _do(self, choice: int) -> None:
         if choice == OPEN:
             self.on_open()
@@ -154,6 +159,10 @@ class Tray:
             return 0
         if msg == self.taskbar_created:  # Explorer restarted: show the icon again
             self._add()
+            return 0
+        if msg == WM_CLOSE:
+            shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(self.nid))
+            user32.DestroyWindow(hwnd)
             return 0
         if msg == WM_DESTROY:
             user32.PostQuitMessage(0)

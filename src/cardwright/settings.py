@@ -18,7 +18,8 @@ DEFAULTS = {"host": "127.0.0.1", "port": 27315,
             "setup_done": False,  # the Setup tab opens by itself until its Done button is pressed
             "image_cache_limit": True,  # keep the card image cache under image_cache_gb
             "image_cache_gb": 5,
-            "check_updates": True}  # ask GitHub at launch whether a newer Cardwright is out
+            "check_updates": True,  # ask GitHub at launch whether a newer Cardwright is out
+            "update_dismissed": None}  # the version whose pop-up got "Not now": not offered by pop-up again
 
 
 class SettingsError(Exception):

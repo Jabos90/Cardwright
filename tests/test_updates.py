@@ -15,7 +15,7 @@ def github(monkeypatch):
         return release
 
     monkeypatch.setattr(updates, "_fetch", fetch)
-    monkeypatch.setattr(updates, "_state", {"checked": 0.0, "latest": None, "url": None, "error": None})
+    monkeypatch.setattr(updates, "_state", {"checked": 0.0, "done": False, "latest": None, "url": None, "asset": None, "notes": "", "error": None})
     return calls, release
 
 
@@ -59,7 +59,7 @@ def test_no_release_yet_is_not_an_error(monkeypatch):
     def fetch(repo):
         raise urllib.error.HTTPError(f"https://api.github.com/repos/{repo}/releases/latest", 404, "Not Found", {}, None)
     monkeypatch.setattr(updates, "_fetch", fetch)
-    monkeypatch.setattr(updates, "_state", {"checked": 0.0, "latest": None, "url": None, "error": None})
+    monkeypatch.setattr(updates, "_state", {"checked": 0.0, "done": False, "latest": None, "url": None, "asset": None, "notes": "", "error": None})
     monkeypatch.setattr(updates, "REPO", "someone/cardwright")
     updates.check(force=True)
     s = updates.status(True)

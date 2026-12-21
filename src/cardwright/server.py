@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import arena, paths, settings, updates
+from . import arena, paths, settings, updater, updates
 from . import workspace as wsmod
 from .core import calibrate
 from .images import GB, Cache, ImageError
@@ -479,11 +479,17 @@ class Handler(BaseHTTPRequestHandler):
         if action == "updates":
             try:
                 n = int(self.headers.get("Content-Length") or 0)
-                on = json.loads(self.rfile.read(min(n, 1000)))["enabled"]
+                body = json.loads(self.rfile.read(min(n, 1000)))
+                if "dismiss" in body:  # "Not now" in the pop-up: no pop-up again for this version
+                    if not isinstance(body["dismiss"], str) or not re.fullmatch(r"\d+(\.\d+)*", body["dismiss"]):
+                        raise ValueError
+                    settings.save(wsmod.DATA, update_dismissed=body["dismiss"])
+                    return self._json(setup_state())
+                on = body["enabled"]
                 if not isinstance(on, bool):
                     raise ValueError
             except (ValueError, KeyError, TypeError):
-                return self._json({"error": "expected {\"enabled\": true or false}"}, 400)
+                return self._json({"error": "expected {\"enabled\": true or false} or {\"dismiss\": version}"}, 400)
             settings.save(wsmod.DATA, check_updates=on)
             if on:
                 updates.check(force=True)
@@ -560,6 +566,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
         if url.path == "/api/setup":
             return self._json(setup_state())
+        if url.path == "/api/update":  # an update being installed: the page shows its progress
+            return self._json(updater.state())
         if url.path == "/extension/cardwright-edhrec.xpi":  # Firefox offers to install it
             xpi = paths.signed_xpi()
             if not xpi:
@@ -715,6 +723,8 @@ class Handler(BaseHTTPRequestHandler):
         global _version
         if path.startswith("/api/setup/"):
             return self._setup(path.removeprefix("/api/setup/"))
+        if path == "/api/update/install":  # "Update" in the pop-up or Options
+            return self._json(updater.start())
         if path == "/api/support/report":  # "Report a bug" in Options: a zip the player saves and sends
             try:
                 n = int(self.headers.get("Content-Length") or 0)
@@ -829,7 +839,7 @@ def setup_state() -> dict:
                       "latest": (re.search(r"-(\d+(?:\.\d+)*)\.xpi$", xpi.name) or [None, None])[1] if xpi else None,
                       "folder_version": _folder_version()},
         "cache": {"limit": bool(conf["image_cache_limit"]), "gb": conf["image_cache_gb"], "used": cache().size()},
-        "updates": updates.status(bool(conf["check_updates"])),
+        "updates": updates.status(bool(conf["check_updates"]), conf.get("update_dismissed")),
         "done": bool(conf.get("setup_done")),
     }
 
@@ -1010,9 +1020,18 @@ def main(argv: list[str]) -> None:
     threading.Thread(target=_refresh_drop_rates, daemon=True).start()
     if settings.load(wsmod.DATA)["check_updates"]:
         threading.Thread(target=updates.check, daemon=True).start()
+    if paths.FROZEN:  # what the last update replaced
+        threading.Thread(target=updater.clean_up, daemon=True).start()
     if "--no-browser" not in argv:
         webbrowser.open(url)
+    def stop_serving() -> None:  # the updater's restart: let go of the port, then end
+        LIVE.stop()
+        server.shutdown()
+        server.server_close()
+    updater.stop_app = stop_serving
+    updater.args = list(argv)
     if not use_tray:
+        updater.exit_app = lambda: None  # serve_forever has returned: main ends by itself
         try:
             server.serve_forever()
         except KeyboardInterrupt:
@@ -1037,7 +1056,9 @@ def main(argv: list[str]) -> None:
         server.shutdown()
 
     icon = (Path(getattr(sys, "_MEIPASS", "")) if paths.FROZEN else paths.APP_DIR / "packaging") / "cardwright.ico"
-    Tray(f"Cardwright ({HOST}:{PORT})", icon, open_app, show_log, quit_app).run()
+    tray = Tray(f"Cardwright ({HOST}:{PORT})", icon, open_app, show_log, quit_app)
+    updater.exit_app = tray.close
+    tray.run()
 
 
 if __name__ == "__main__":
