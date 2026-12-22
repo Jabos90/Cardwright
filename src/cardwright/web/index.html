@@ -8,13 +8,15 @@
 <style>
   :root {
     --bg: #f6f5f2; --panel: #ffffff; --text: #1d1c1a; --muted: #6b6862; --line: #e3e0da; --hover: #f0eee9;
-    --accent: #2f6f5e; --warn-bg: #fff4e5; --warn: #8a4b00; --err-bg: #fdecec; --err: #9b1c1c;
-    --common: #1d1c1a; --uncommon: #4f7392; --rare: #a37a14; --mythic: #c24a1c;
+    --accent: #2f6f5e; --on-accent: #fff; --warn-bg: #fff4e5; --warn: #8a4b00; --err-bg: #fdecec; --err: #9b1c1c;
+    --common: #1d1c1a; --uncommon: #4b6f8e; --rare: #8a6602; --mythic: #bc4414; --sleeve: #8a6744; --avatar: #727073;
+    --style: #1d71c2; --pet: #437d01; --emote: #b64680; --title: #845db2; --need: #8a6b03;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #161615; --panel: #1f1f1d; --text: #ecebe8; --muted: #a09d96; --line: #33322f; --hover: #2a2a27;
-      --accent: #6cc3a8; --warn-bg: #3a2a12; --warn: #f2b866; --err-bg: #3d1a1a; --err: #f29a9a;
-      --common: #ecebe8; --uncommon: #a9c4dc; --rare: #e2b93b; --mythic: #f0703a; }
+      --accent: #6cc3a8; --on-accent: #161615; --warn-bg: #3a2a12; --warn: #f2b866; --err-bg: #3d1a1a; --err: #f29a9a;
+      --common: #ecebe8; --uncommon: #a9c4dc; --rare: #e2b93b; --mythic: #f0703a; --sleeve: #b28558; --avatar: #b1b0b5;
+      --style: #5aa9ff; --pet: #8cd25a; --emote: #f07ab4; --title: #b48ce6; --need: #e0b43c; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
@@ -92,7 +94,7 @@
   .vault .vrow { display: block; height: 17px; }  /* the height of the "14 h ago" line; placeVault puts the bar on its text */
   .vault .vbar { position: absolute; left: 0; right: 0; height: 4px; border-radius: 3px; background: var(--line); overflow: hidden; }
   .vault .vbar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
-  .vault.full b { color: var(--gold); }
+  .vault.full b { color: var(--gold-text); }
   .vault.full .vbar i { background: linear-gradient(90deg, var(--gold), #f6dc84, var(--gold)); box-shadow: 0 0 6px -1px var(--gold); }
   /* wildcard track (options panel): the next reward and three ticks toward it, in its rarity's colour */
   .wct { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 5px; font-size: 13px; cursor: default; }
@@ -109,7 +111,7 @@
   .vault:hover .wtip, .vault .wtip.show { display: grid; }
   .btn { font: inherit; padding: 6px 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 6px; cursor: pointer; }
   a.btn { text-decoration: none; display: inline-block; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .btn:disabled { opacity: .5; cursor: default; }
   main { max-width: 1280px; margin: 0 auto; padding: 18px 24px 60px; }  /* room for the set codes beside the longest set name, with some to spare; margins kept on big screens */
   .banner { padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; }
@@ -228,7 +230,7 @@
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; width: max-content; }
   .seg label { padding: 3px 11px; font-size: 13px; cursor: pointer; }
   .seg input { display: none; }
-  .seg label:has(input:checked) { background: var(--accent); color: #fff; }
+  .seg label:has(input:checked) { background: var(--accent); color: var(--on-accent); }
   /* the weights: rarities on one row, the other settings on the next, each column aligned (label
      right, box, unit); "one-row" puts all eight on one row */
   .weights { display: grid; grid-template-columns: repeat(4, auto auto); align-items: center; gap: 6px 6px; font-size: 12.5px; }
@@ -308,7 +310,8 @@
   .h-day { font-size: 12px; color: var(--muted); font-weight: 600; margin: 18px 2px 8px; text-transform: uppercase; letter-spacing: .04em; }
   .h-day:first-child, .h-probe + .h-day { margin-top: 0; }
   /* Jump In! tab: one panel per packet */
-  :root { --gold: #c9971a; } @media (prefers-color-scheme: dark) { :root { --gold: #e8c04a; } }
+  :root { --gold: #c9971a; --gold-text: #8a6501; --silver-text: #666c73; --up: #087c41; --down: #b64649; }  /* gold for bars and borders; text needs a darker one on white */
+  @media (prefers-color-scheme: dark) { :root { --gold: #e8c04a; --gold-text: #e8c04a; --silver-text: #c9d0d8; --up: #5fbf7f; --down: #e06c6c; } }
   .j-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
   .j-sort { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
   .j-sort select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
@@ -347,7 +350,7 @@
   .j-live .j-pack.done { border-color: var(--line); box-shadow: none; }  /* in the offer, gold means best pick only */
   .j-pack.medal-gold, .j-live .j-pack.done.medal-gold { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold) inset, 0 0 22px -6px var(--gold); }
   .j-pack.medal-silver, .j-live .j-pack.done.medal-silver { border-color: #b9c0c8; box-shadow: 0 0 0 2px #b9c0c8 inset, 0 0 18px -8px #b9c0c8; }
-  .j-head .badge.silver { color: #c9d0d8; border-color: #b9c0c8; }
+  .j-head .badge.silver { color: var(--silver-text); border-color: var(--silver-text); }
   /* every label of the Hide chip in one cell: the chip is as wide as the longest, whichever shows */
   .j-hide-w { display: inline-grid; }
   .j-hide-w > span { grid-area: 1 / 1; }
@@ -365,7 +368,7 @@
   .j-status .err { color: var(--err); }
   .j-status a { color: var(--accent); }
   .j-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 10px; }  /* one packet narrower than that shrinks with the window */
-  .j-group { display: flex; align-items: center; gap: 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--gold); margin: 26px 0 12px; font-weight: 650; }
+  .j-group { display: flex; align-items: center; gap: 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--gold-text); margin: 26px 0 12px; font-weight: 650; }
   .j-group::after { content: ""; flex: 1; height: 1px; background: var(--gold); opacity: .45; }
   .j-pack { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
   .j-pack.done { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset, 0 0 14px -6px var(--gold); }
@@ -374,13 +377,13 @@
   @media (prefers-color-scheme: light) { .j-head img.seticon { filter: none; } }
   .j-head .jn { font-weight: 650; font-size: 15px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .j-head .mana, .j-head .badge { flex: none; }
-  .j-head .badge { color: var(--gold); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; border: 1px solid var(--gold); border-radius: 999px; padding: 1px 7px; }
+  .j-head .badge { color: var(--gold-text); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; border: 1px solid var(--gold); border-radius: 999px; padding: 1px 7px; }
   .j-head .mana { margin-left: auto; }
   .j-prog { display: flex; align-items: center; gap: 8px; margin: 9px 0 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .j-prog .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
   .j-prog .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
-  .j-pack.done .j-prog { color: var(--gold); font-weight: 650; }
-  .j-pack.done .j-head .jn { color: var(--gold); }
+  .j-pack.done .j-prog { color: var(--gold-text); font-weight: 650; }
+  .j-pack.done .j-head .jn { color: var(--gold-text); }
   .j-pack.done .j-prog .bar i { background: linear-gradient(90deg, var(--gold), #f6dc84, var(--gold)); }
   /* daily and weekly wins, top of History. Complete turns golden, like a completed packet. */
   .wins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 0 16px; margin-bottom: 16px; cursor: pointer; user-select: none; }
@@ -399,7 +402,7 @@
   .wins .pips i { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
   .wins .pips i.on { background: var(--accent); }
   .wins .full .pips i.on { background: linear-gradient(90deg, var(--gold), #f6dc84, var(--gold)); box-shadow: 0 0 8px -2px var(--gold); }
-  .wins .full .v { color: var(--gold); }
+  .wins .full .v { color: var(--gold-text); }
   /* with the header's status row: one bar instead of pips (.bar), the two largest parts of the countdown (.compact) */
   .wins.bar .pips, .wins.sum.bar .pips { gap: 0; border-radius: 3px; overflow: hidden; background: var(--line); }
   .wins.bar .pips i { border-radius: 0; background: none; }
@@ -415,7 +418,7 @@
   .wins.stacked .half + .half, .wins.sum.stacked .half + .half { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
   /* should even that not fit: no timers, the count where they were */
   .wins .top .cnt { display: none; font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .wins .full .top .cnt { color: var(--gold); }
+  .wins .full .top .cnt { color: var(--gold-text); }
   .wins.tiny:not(.sum) .top .cnt { display: inline; }
   .wins.tiny:not(.sum) .top > :not(.k, .cnt), .wins.tiny:not(.sum) .v > .cnt { display: none; }
   .wins.bare:not(.sum) .k .kw { display: none; }  /* and then "Daily", "Weekly" */
@@ -441,7 +444,7 @@
   .j-card .odds { min-width: 30px; text-align: right; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
   .j-card .own { min-width: 30px; text-align: right; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 
-  .j-card .own.full { color: var(--gold); font-weight: 650; }
+  .j-card .own.full { color: var(--gold-text); font-weight: 650; }
   .j-card .own.none { color: var(--mythic); }
   .j-card .alt { color: var(--uncommon); font-size: 11px; cursor: help; flex: none; width: 12px; margin-left: auto; text-align: center; }
   /* a packet with no ◆ (other printings owned) keeps no room for one: the names get it */
@@ -457,7 +460,7 @@
   .j-live.result-stacked .j-grid.j-result > .j-pack { flex: none; }
   .j-slot { background: var(--hover); border: 1px solid var(--line); border-radius: 7px; padding: 4px 8px; margin: 2px 0 4px; display: flex; flex-direction: column; gap: 1px; }
   .j-slots { display: flex; flex-direction: column; margin-bottom: 4px; }
-  .j-allset { color: var(--gold); font-size: 12px; }
+  .j-allset { color: var(--gold-text); font-size: 12px; }
   .j-warn { color: var(--warn); font-size: 12px; margin-top: 6px; }
   /* entries off screen are not laid out or drawn (thousands stay smooth); their size is remembered */
   .h-entry { content-visibility: auto; contain-intrinsic-size: auto 120px; display: grid; grid-template-columns: 64px 1fr; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin-bottom: 8px; }
@@ -478,8 +481,8 @@
   .h-card .new { font-size: 10.5px; font-weight: 700; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; }
   .h-card .end { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex: none; }
   .h-card .owned { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; min-width: 1ch; text-align: right; }
-  .h-card .need { color: #e0b43c; font-size: 13px; line-height: 1; }
-  .h-card .new.need { color: #e0b43c; border-color: #e0b43c; font-size: 10.5px; }
+  .h-card .need { color: var(--need); font-size: 13px; line-height: 1; }
+  .h-card .new.need { color: var(--need); border-color: var(--need); font-size: 10.5px; }
   .h-card { position: relative; }
   .h-card img.seticon.out { position: absolute; left: -22px; }
   .h-packs { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
@@ -517,9 +520,10 @@
   .h-probe { visibility: hidden; height: 0; padding-top: 0; padding-bottom: 0; border-top-width: 0; border-bottom-width: 0; margin: 0; overflow: hidden; content-visibility: visible; }
   .h-prizes > .h-card { grid-column: 1; }
   .h-card .kind { font-size: 10.5px; font-weight: 700; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; }
-  /* one colour per kind of reward; styles in the blue Arena uses for card styles */
-  .kind-style { color: #5aa9ff; } .kind-sleeve { color: #3cc8b4; } .kind-avatar { color: #f08c50; }
-  .kind-pet { color: #8cd25a; } .kind-emote { color: #f07ab4; } .kind-title { color: #b48ce6; }
+  /* one colour per kind of reward; styles in the blue Arena uses for card styles,
+     sleeves in the brown of the card back, avatars in the silver of their border in Arena */
+  .kind-style { color: var(--style); } .kind-sleeve { color: var(--sleeve); } .kind-avatar { color: var(--avatar); }
+  .kind-pet { color: var(--pet); } .kind-emote { color: var(--emote); } .kind-title { color: var(--title); }
   .h-card .cn.plain { text-decoration: none; }
   .h-card.hid { font-weight: 500; opacity: .5; }
   .h-card .into { font-size: 11.5px; color: var(--muted); flex: none; }
@@ -608,7 +612,7 @@
   .c-bar { height: 4px; border-radius: 2px; background: var(--line); margin: 0 0 12px; overflow: hidden; } .c-bar i { display: block; height: 100%; background: var(--accent); }
   .c-res { display: grid; grid-template-columns: auto auto auto auto 1em; gap: 4px 10px; justify-content: center; align-items: baseline; font-variant-numeric: tabular-nums; margin: 6px 0 4px; }
   .c-res .k { color: var(--muted); text-align: right; padding-right: 8px; } .c-res .v { text-align: right; } .c-res .to { color: var(--muted); }
-  .c-res .up { color: #5fbf7f; } .c-res .down { color: #e06c6c; } .c-res .ar { font-size: 11px; }
+  .c-res .up { color: var(--up); } .c-res .down { color: var(--down); } .c-res .ar { font-size: 11px; }
   .c-rank { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 16px; font-size: 13px; }
   .c-rank > div { display: flex; flex-direction: column; align-items: center; gap: 4px; }
   .c-rank .btn { margin-top: 12px; min-width: 120px; font-size: 14px; }
