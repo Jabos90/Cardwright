@@ -503,6 +503,7 @@
   .h-col > .h-card { position: relative; }
   /* one column fewer each time a card name would have room for fewer than 10 characters (fitHistoryCols) */
   #history .h-pack .h-cards, #history .h-cards.h-col { grid-template-columns: repeat(var(--h-cols, 4), minmax(0, 1fr)); }
+  #history.h-four .h-cards.golden > :nth-child(3n+1) { grid-column-start: 1; }  /* two rows of three, as in Arena */
   /* past one column: nothing indented any more. Set names over their cards, cards and badges from the left edge */
   .h-up { display: grid; grid-template-columns: 200px minmax(0, 1fr); column-gap: 14px; }
   .h-up > * { grid-column: 1 / -1; }
@@ -2043,6 +2044,7 @@ function fitHistoryCols() {
   box.classList.remove("h-flat");
   for (let n = 4; n >= 1; n--) {
     box.style.setProperty("--h-cols", n);
+    box.classList.toggle("h-four", n === 4);
     if (fits()) return;
   }
   box.classList.add("h-flat");
@@ -2096,11 +2098,12 @@ function historyEntry(e, setNames) {
   if (e.opened?.length) {
     const rows = el("div", { class: "h-packs" });
     for (const p of e.opened) {
+      const golden = p.set === "GOLDEN";  // of no set: each card shows its own
       const set = el("div", { class: "h-set" },
-        p.set ? el("img", { src: `/api/seticon/set/${p.set}`, alt: "", loading: "lazy" }) : null,
-        el("span", { text: p.set ? (setNames[p.set] || p.set) : "Unknown set" }));
-      const list = el("div", { class: "h-cards" });
-      for (const c of p.cards) list.append(cardLine(c, false));
+        p.set && !golden ? el("img", { src: `/api/seticon/set/${p.set}`, alt: "", loading: "lazy" }) : null,
+        el("span", { text: golden ? "Golden Pack" : p.set ? (setNames[p.set] || p.set) : "Unknown set" }));
+      const list = el("div", { class: "h-cards" + (golden ? " golden" : "") });
+      for (const c of p.cards) list.append(cardLine(c, golden));
       for (const [r, n] of Object.entries(p.wildcards)) for (let i = 0; i < n; i++)
         list.append(el("div", { class: `h-card hid name ${r}` }, el("span", { text: `${cap(r)} wildcard` })));
       for (const [r, n] of Object.entries(p.hidden)) for (let i = 0; i < n; i++)

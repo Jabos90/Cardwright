@@ -27,7 +27,7 @@ from .store import Store
 from .core import cosmetics, dailywins, drafts, events, jumpin, wctrack
 from .core import precons as precon_decks
 from .redact import clean as redact
-from .core.collations import KNOWN as KNOWN_COLLATIONS
+from .core.collations import FIXED as FIXED_COLLATIONS, GOLDEN, KNOWN as KNOWN_COLLATIONS
 from .core.history import baseline, change, learn_collations, record, split, track_of
 
 BAN_FORMAT = "HistoricBrawl"  # Arena's Brawl (the user's format); its ban list marks cards on EDHREC
@@ -855,7 +855,7 @@ class Workspace:
         if db.scan_count() > len(db.changes()):  # scans stored before change records existed
             self.build_changes()
         self.backfill_track()
-        collations = {**KNOWN_COLLATIONS, **db.get("collations", {})}
+        collations = {**KNOWN_COLLATIONS, **db.get("collations", {}), **FIXED_COLLATIONS}
         learned, recs = {}, [rec for *_, rec in db.changes() if not rec.get("baseline")]
         while True:  # pack types the log never named, from their openings; one learned can
             before = len(learned)  # leave a single unknown in an earlier opening: go round again
@@ -913,11 +913,13 @@ class Workspace:
         self._mark_needed(entries, formats, precons)
         def sets(e: dict) -> list[str]:
             j, ev, dr = e.get("jump_in") or {}, e.get("event") or {}, e.get("draft") or {}
-            cards = e.get("cards", []) + [c for p in j.get("packets", []) + dr.get("packs", []) for c in p["cards"]] \
+            cards = e.get("cards", []) + [c for p in j.get("packets", []) + dr.get("packs", []) + e.get("opened", []) for c in p["cards"]] \
                 + j.get("extra", []) + j.get("lands", []) + j.get("prize", []) + ev.get("prizes", []) + e.get("cosmetics", [])
             return [c["set"] for c in cards if c.get("set")] + [p["set"] for p in e.get("packs", []) if p["set"]] \
                 + [b["set"] for b in e.get("opened", []) if b["set"]] + [p["set"] for p in j.get("packets", []) + dr.get("packs", []) if p.get("set")]
         names = {c: self.labels.set_name(c) for e in entries for c in sets(e) if c}
+        if GOLDEN in names:
+            names[GOLDEN] = "Golden"
         return {"entries": entries, "total": total, "set_names": names, "checked_at": self.checked_at}
 
     def display_name(self, deck) -> str:

@@ -10,8 +10,17 @@ KNOWN: dict[str, str] = {
     "100009": "GRN",  # learned from an opening, 2026-12-20
     "100027": "NEO",
     "100040": "WOE",  # learned from an opening, 2026-12-21
+    "100041": "LCI",  # named by the user from Arena, 2026-12-23
     "100055": "EOE",
     "100058": "ECL",
     "100063": "FRA",
     "100064": "TRK",
+}
+
+# A Golden Pack is of no set: "6 rares, each with a normal chance to upgrade to mythic rare" (Arena's
+# own text), from any set. FIXED wins over everything else: 1.1.1 and older could learn a set for it.
+GOLDEN = "GOLDEN"
+GOLDEN_CARDS = 6
+FIXED: dict[str, str] = {
+    "900980": GOLDEN,  # an opening, 2026-12-23
 }

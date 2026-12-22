@@ -130,6 +130,54 @@ def test_a_pack_type_is_learned_from_its_opening(card_db, snap):
     assert learn_collations(record(before, after, card_db), card_db, {"100009": "GRN"}) == {}
 
 
+def _rares(card_db, snap, code, n, rarity=4):
+    from cardwright.core.boosters import pack_set
+    return [c.grp_id for c in card_db.by_id.values()
+            if pack_set(c) == code and int(c.rarity) == rarity and snap.counts.get(c.grp_id, 0) == 0][:n]
+
+
+def _opening(card_db, snap, got, boosters):
+    counts = dict(snap.counts)
+    for g in got:
+        counts[g] = counts.get(g, 0) + 1
+    return record(replace(snap, boosters=[{"collation_id": c, "count": n} for c, n in boosters.items()]),
+                  replace(snap, counts=counts, boosters=[]), card_db)
+
+
+def test_a_golden_pack_is_of_no_set(card_db, snap):
+    """Six rares and mythics of several sets are one Golden Pack, never a pack of one of the sets."""
+    from cardwright.core.collations import FIXED
+    from cardwright.core.history import learn_collations
+    got = _rares(card_db, snap, "EOE", 3) + _rares(card_db, snap, "DSK", 2) + _rares(card_db, snap, "GRN", 1)
+    assert len(got) == 6
+    rec = _opening(card_db, snap, got, {900980: 1})
+    for known in (FIXED, learn_collations(rec, card_db, {})):
+        assert known == {"900980": "GOLDEN"}
+        e = change(rec, card_db, known)
+        assert e["title"] == "Opened 1 pack" and e["cards"] == []
+        assert [b["set"] for b in e["opened"]] == ["GOLDEN"]
+        assert sorted(c["grp_id"] for c in e["opened"][0]["cards"]) == sorted(got)
+        assert all(c["new"] and c["delta"] == 1 for c in e["opened"][0]["cards"])
+
+
+def test_a_golden_pack_opened_with_another(card_db, snap):
+    """The other pack keeps its one rare and its commons; the Golden Pack gets the other rares."""
+    from cardwright.core.boosters import pack_set
+    rares = _rares(card_db, snap, "EOE", 3) + _rares(card_db, snap, "DSK", 4)
+    commons = [c.grp_id for c in card_db.by_id.values() if pack_set(c) == "EOE" and int(c.rarity) == 2
+               and snap.counts.get(c.grp_id, 0) < 3][:5]
+    assert len(rares) == 7 and len(commons) == 5
+    e = change(_opening(card_db, snap, rares + commons, {900980: 1, 100055: 1}), card_db,
+               {"900980": "GOLDEN", "100055": "EOE"})
+    assert e["cards"] == [] and {b["set"]: len(b["cards"]) for b in e["opened"]} == {"EOE": 6, "GOLDEN": 6}
+
+
+def test_a_mixed_opening_teaches_no_set(card_db, snap):
+    from cardwright.core.history import learn_collations
+    got = _rares(card_db, snap, "EOE", 2) + _rares(card_db, snap, "DSK", 1)
+    assert learn_collations(_opening(card_db, snap, got, {7: 1}), card_db, {}) == {}
+
+
 def test_craft_entry(card_db, snap):
     new = next(c.grp_id for c in card_db.by_id.values() if c.is_primary and c.grp_id not in snap.counts and c.rarity == 4)
     after = replace(snap, counts={**snap.counts, new: 1}, wildcards={**snap.wildcards, "rare": snap.wildcards["rare"] - 1})

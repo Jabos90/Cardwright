@@ -16,10 +16,11 @@ CYCLE = 30
 # Wildcards the track gives per pack, on average: each 30 packs, 5 uncommons, 4 rares and a mythic.
 PER_PACK = {"uncommon": 5 / CYCLE, "rare": 4 / CYCLE, "mythic": 1 / CYCLE}
 # place -> reward. Confirmed by packs: 5 (rare, 2026-12-18, 4 to 5), 8 (uncommon, 2026-12-20, 7 to
-# 8), 11 (rare, 2026-12-20, 10 to 11). Shown by Arena at position 11 (2026-12-20): a mythic next on
-# the rare/mythic track, so 17 is the mythic (four rares, 23, 29, 5 and 11, then the mythic). The
+# 8), 11 (rare, 2026-12-20, 10 to 11), 17 (mythic, 2026-12-23, 16 to 17). Shown by Arena at position 11 (2026-12-20): a mythic next on
+# the rare/mythic track, so 17 is the mythic (four rares, 23, 29, 5 and 11, then the mythic),
+# and at 17 (2026-12-23): a rare next on that track, so 23 is a rare. The
 # uncommon places, 2 mod 6, follow from the uncommon track starting at 3.
-KNOWN = {5: "rare", 8: "uncommon", 11: "rare", 17: "mythic"}
+KNOWN = {5: "rare", 8: "uncommon", 11: "rare", 17: "mythic", 23: "rare"}
 
 
 def kind_at(place: int) -> str:

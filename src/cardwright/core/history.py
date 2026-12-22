@@ -6,6 +6,7 @@ from collections import Counter
 
 from ..carddb import CardDB
 from . import wctrack
+from .collations import GOLDEN, GOLDEN_CARDS
 from ..sources.memory import MemorySnapshot
 
 RARITY_NAMES = {1: "basic", 2: "common", 3: "uncommon", 4: "rare", 5: "mythic"}
@@ -125,16 +126,27 @@ def change(rec: dict, card_db: CardDB, collations: dict[str, str]) -> dict:
 
 def learn_collations(rec: dict, card_db: CardDB, collations: dict[str, str]) -> dict[str, str]:
     """{collation id: set} for a pack type the log never named, learned from its opening: when
-    the packs of one unknown collation id were all opened and their cards name a single set."""
+    the packs of one unknown collation id were all opened and their cards name a single set.
+    Only rares and mythics, six per pack, are Golden Packs; other rares left over, or too many
+    of them for the packs, mean the opening does not show what it was: nothing is learned."""
     unknown = [cid for cid, (b, a) in rec.get("boosters", {}).items()
                if a < b and cid != "None" and cid not in collations]
     if len(unknown) != 1:
         return {}
-    opened = change(rec, card_db, collations)["opened"]
+    b, a = rec["boosters"][unknown[0]]
+    e = change(rec, card_db, collations)
+    opened = e["opened"]
+    gained = [c for c in e["cards"] + [c for p in opened for c in p["cards"]] if c["delta"] > 0]
+    rares = sum(c["delta"] for c in gained if _slot(c["rarity"]) == "rare")
+    if len(opened) == b - a and rares == GOLDEN_CARDS * (b - a) == sum(c["delta"] for c in gained):
+        return {unknown[0]: GOLDEN}
+    if any(c["delta"] > 0 and _slot(c["rarity"]) == "rare" for c in e["cards"]):
+        return {}
     known = Counter(collations[cid] for cid, (b, a) in rec["boosters"].items()
                     if a < b and cid in collations for _ in range(b - a))
     found = Counter(p["set"] for p in opened) - known
-    b, a = rec["boosters"][unknown[0]]
+    if any(sum(_slot(c["rarity"]) == "rare" for c in p["cards"]) > 2 for p in opened if p["set"] in found):
+        return {}
     if len(found) == 1 and None not in found and sum(found.values()) == b - a:
         return {unknown[0]: next(iter(found))}
     return {}
@@ -236,6 +248,7 @@ def reconstruct_packs(cards: list[dict], packs: list[dict], wildcards: dict, car
                 unknown += -p["delta"]
     if not opened_known and not unknown:
         return [], cards
+    golden = opened_known.pop(GOLDEN, 0)
 
     from .boosters import pack_set  # here to keep the import graph flat
     by_set: dict[str, list[dict]] = {}
@@ -265,6 +278,7 @@ def reconstruct_packs(cards: list[dict], packs: list[dict], wildcards: dict, car
     for code in list(by_set):
         if code not in counts:  # cards of a set no pack was opened of: rewards, crafts
             other.extend(by_set.pop(code))
+    golden_cards, other = _golden_cards(golden, counts, by_set, other)
 
     # copies of one card spread over several packs are numbered in pack order: the first is
     # copy 1 (NEW if none were owned), the next copy 2, ... ("owned" is the count after the change)
@@ -316,4 +330,33 @@ def reconstruct_packs(cards: list[dict], packs: list[dict], wildcards: dict, car
                 if missing and (vault is None or vault > 0):
                     b["hidden"][slot] = missing
         result.extend(boxes)
+    for i in range(golden):
+        mine = [numbered(c) for c in golden_cards[i::golden]]
+        result.append({"set": GOLDEN, "cards": mine, "hidden": {}, "wildcards": {}})
     return result, other
+
+
+def _golden_cards(packs: int, counts: dict, by_set: dict[str, list[dict]], other: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(the copies in `packs` Golden Packs, the other cards left): rares and mythics of sets no
+    pack was opened of, then those past one per pack of an opened set (taken out of `by_set`)."""
+    taken: list[dict] = []
+
+    def take(cards: list[dict], keep: int) -> list[dict]:
+        left = []
+        for c in cards:
+            n = 0
+            if c["delta"] > 0 and _slot(c["rarity"]) == "rare":
+                stay = min(keep, c["delta"])
+                keep -= stay
+                n = min(c["delta"] - stay, packs * GOLDEN_CARDS - len(taken))
+                taken.extend([c] * n)
+            if c["delta"] != n:
+                left.append({**c, "delta": c["delta"] - n} if n else c)
+        return left
+
+    if packs:
+        other = take(other, 0)
+        for code in by_set:
+            by_set[code] = take(by_set[code], counts[code])
+    order = {"mythic": 0, "rare": 1}
+    return sorted(taken, key=lambda c: (order[c["rarity"]], c["name"])), other
