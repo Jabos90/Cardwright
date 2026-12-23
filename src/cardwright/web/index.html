@@ -467,7 +467,11 @@
   .h-time { align-self: start; font-variant-numeric: tabular-nums; font-weight: 600; padding-top: 1px; }
   .h-trigger { display: block; font-size: 11px; color: var(--muted); font-weight: 400; margin-top: 2px; }
   .h-title { font-weight: 600; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .h-title > .t { min-width: var(--h-title-w, auto); }
+  /* badges start at the first card column (200px + 14px gap, less the title's own 8px gap), or right
+     after a title that reaches past it; under the title once their widest has no room beside it */
+  .h-title > .t:has(+ .h-chips) { flex: 0 1 auto; min-width: 206px; }
+  .h-title > .h-chips { flex: 1 1 0; }
+  .h-title .h-chip { white-space: nowrap; }
   .h-chips { display: flex; gap: 6px; flex-wrap: wrap; font-weight: 400; }
   .h-chip { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
   .h-chip.up { color: var(--accent); } .h-chip.down { color: var(--err); }
@@ -517,6 +521,7 @@
   #history.h-flat .h-cards.h-col { margin-left: 0; }
   #history.h-flat .h-title > .t { min-width: 0; }
   #history.h-flat .h-chips { flex-basis: 100%; }
+  #history.h-flat .h-chip { white-space: normal; }
   #history.h-flat .h-card img.seticon.out { position: static; }
   .h-probe { visibility: hidden; height: 0; padding-top: 0; padding-bottom: 0; border-top-width: 0; border-bottom-width: 0; margin: 0; overflow: hidden; content-visibility: visible; }
   .h-prizes > .h-card { grid-column: 1; }
@@ -1985,7 +1990,7 @@ const signed = (n) => (n > 0 ? "+" : "") + (Number.isInteger(n) ? n : n.toFixed(
 // History comes in pages: the newest HIST_PAGE entries, more as the end comes near. A reload
 // (a scan, a filter) asks for as many as are shown, so the place you scrolled to stays.
 const HIST_PAGE = 100;
-const hist = { shown: 0, total: 0, day: null, gen: 0, busy: false, titleW: 0, packetW: 0 };
+const hist = { shown: 0, total: 0, day: null, gen: 0, busy: false, packetW: 0 };
 
 async function fetchHistory(offset, limit) {
   // gold "needed" marks follow the decks picked for the rankings
@@ -1999,8 +2004,8 @@ async function loadHistory() {
   const { res, data } = await fetchHistory(0, Math.max(HIST_PAGE, hist.shown));
   if (gen !== hist.gen) return;  // a newer load started meanwhile
   const box = $("history"); box.replaceChildren();
-  box.style.removeProperty("--h-title-w"); box.style.removeProperty("--h-packet-w");  // measured anew
-  Object.assign(hist, { shown: 0, total: 0, day: null, busy: false, titleW: 0, packetW: 0 });
+  box.style.removeProperty("--h-packet-w");  // measured anew
+  Object.assign(hist, { shown: 0, total: 0, day: null, busy: false, packetW: 0 });
   if (!res.ok) { box.append(el("div", { class: "h-empty", text: data.error })); return; }
   if (!data.entries.length) { box.append(el("div", { class: "h-empty", text: "Nothing recorded yet. Please start MTG Arena." })); return; }
   addHistory(data);
@@ -2066,12 +2071,10 @@ function addHistory(data) {
   }
   hist.shown += data.entries.length; hist.total = data.total;
   fitHistoryCols();
-  // start every entry's tags where the longest title ends; Jump In! colour pips in one column,
-  // just after the longest packet name (measured on the new entries: the old ones are known)
+  // Jump In! colour pips in one column, just after the longest packet name (measured on the new
+  // entries: the old ones are known)
   const widest = (sel) => Math.max(0, ...added.flatMap(n => [...n.querySelectorAll(sel)]).map(t => t.getBoundingClientRect().width));
-  hist.titleW = Math.max(hist.titleW, Math.ceil(widest(".h-title > .t")));
   hist.packetW = Math.max(hist.packetW, Math.ceil(widest(".h-set .pn")));
-  box.style.setProperty("--h-title-w", hist.titleW + "px");
   box.style.setProperty("--h-packet-w", hist.packetW + "px");
 }
 
