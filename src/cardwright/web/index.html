@@ -117,6 +117,11 @@
   .banner { padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; }
   .banner.err { background: var(--err-bg); color: var(--err); }
   .banner.warn { background: var(--warn-bg); color: var(--warn); }
+  .banner.closable { display: flex; align-items: flex-start; gap: 12px; }
+  .banner.closable > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .banner-x { flex: none; display: flex; padding: 3px; margin: -1px -4px -1px 0; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+  .banner-x:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
+  .banner-x svg { width: 16px; height: 16px; }
 
   .filters { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-start; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
   .filters fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
@@ -904,7 +909,18 @@ function renderSources(src) {
       b.append(el("div", { class: "banner warn", text: s.error }));  // not an error: Cardwright scans once Arena runs
     } else if (s && s.error) b.append(el("div", { class: "banner err", text: `${name.replace("_", " ")}: ${s.error}` }));
   }
-  for (const w of src.log.warnings || []) b.append(el("div", { class: "banner warn", text: "log: " + w }));
+  // A closed message stays closed for this log; the next log has its own line numbers.
+  const kept = store.get("closedWarnings", null), closed = kept?.log === src.log.started ? kept.texts : [];
+  for (const w of src.log.warnings || []) {
+    if (closed.includes(w)) continue;
+    const x = el("button", { type: "button", class: "banner-x", title: "Close", "aria-label": "Close" });
+    x.innerHTML = $("o-close").innerHTML;
+    x.addEventListener("click", () => {
+      store.set("closedWarnings", { log: src.log.started, texts: [...closed, w] });
+      renderSources(src);
+    });
+    b.append(el("div", { class: "banner warn closable" }, el("span", { text: w }), x));
+  }
 }
 
 // ---- shared deck filter -------------------------------------------------------------
