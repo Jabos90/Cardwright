@@ -640,9 +640,10 @@ class LogState:
         summary = p.get("Summary") or {}
         deck = p.get("Deck")
         did = summary.get("DeckId")
-        # Observed: "CreatedNew" for a new deck, "Updated" for renames and edits. Anything else
-        # is reported, not guessed at.
-        if action not in ("Updated", "CreatedNew") or not did or not isinstance(deck, dict):
+        # Observed: "CreatedNew" for a new deck, "Cloned" for a copy of one and "Imported" for one
+        # from a deck list (each with its own id and full contents), "Updated" for renames and
+        # edits. Anything else is reported, not guessed at.
+        if action not in ("Updated", "CreatedNew", "Cloned", "Imported") or not did or not isinstance(deck, dict):
             self.warnings.append(f"line {msg.line_no}: DeckUpsertDeckV3 action {action!r} not handled")
             return
         old = self.decks.get(did)

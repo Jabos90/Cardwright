@@ -68,6 +68,20 @@ def test_unknown_upsert_action_is_reported():
     assert st.warnings and "Mystery" in st.warnings[0]
 
 
+def test_cloned_deck_is_added_beside_the_original():
+    st = parse_log(upsert("CreatedNew", "a", "D", [{"cardId": 7, "quantity": 1}], "r1")
+                   + upsert("Cloned", "b", "D copy", [{"cardId": 7, "quantity": 1}], "r2")
+                   + upsert("Updated", "b", "D two", [{"cardId": 8, "quantity": 1}], "r3"))
+    assert st.warnings == [] and set(st.decks) == {"a", "b"}
+    assert st.decks["a"].name == "D" and st.decks["a"].zones["MainDeck"] == {7: 1}
+    assert st.decks["b"].name == "D two" and st.decks["b"].zones["MainDeck"] == {8: 1}
+
+
+def test_imported_deck_is_added():
+    st = parse_log(upsert("Imported", "i", "Imported Deck", [{"cardId": 7, "quantity": 4}]))
+    assert st.warnings == [] and st.decks["i"].zones["MainDeck"] == {7: 4}
+
+
 def test_create_then_delete():
     lines = (upsert("CreatedNew", "n", "CW test", [{"cardId": 7, "quantity": 1}], "r1")
              + req("DeckDeleteDeck", {"DeckId": "n"}, "r2") + resp("DeckDeleteDeck", "Success", "r2"))
