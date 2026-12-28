@@ -213,6 +213,9 @@
   .tscroll { overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
   .tscroll > table { border: 0; border-radius: 0; overflow: visible; }
   .tscroll thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line); }
+  /* a line before the four rarity columns, drawn inside the cell so it takes no room */
+  table.boost tr > :nth-last-child(4), #tab-decks tr > :nth-last-child(4) { box-shadow: inset 1px 0 0 var(--line); }
+  table.boost thead tr > :nth-last-child(4), #tab-decks thead tr > :nth-last-child(4) { box-shadow: inset 1px 0 0 var(--line), inset 0 -1px 0 var(--line); }
   body.fit main { padding-bottom: 18px; }
   #deck-body td.dname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #tab-decks table.no-craft .dcraft { display: none; }
