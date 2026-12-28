@@ -1331,7 +1331,7 @@ function unavailableRows() {
   if (!total) return [];
   const tr = el("tr", { class: "set unavailable", title: "Needed cards in no included set's packs: craft them with wildcards" },
     el("td"), el("td", {}, el("div", { class: "setcell" }, el("span", { class: "seticon" }), el("span", { class: "setname", text: "Unavailable" }))),
-    el("td"), el("td"), num(total), el("td"), ...RARITIES.map(r => num(u[r].length, "name " + r)));
+    el("td"), el("td"), el("td"), num(total), el("td"), ...RARITIES.map(r => num(u[r].length, "name " + r)));
   tr.addEventListener("click", () => toggleRow("__unavailable"));
   const rows = [tr];
   if (expanded.has("__unavailable")) {
