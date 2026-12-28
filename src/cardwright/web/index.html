@@ -514,11 +514,13 @@
   #history .h-pack .h-cards, #history .h-cards.h-col { grid-template-columns: repeat(var(--h-cols, 4), minmax(0, 1fr)); }
   #history.h-four .h-cards.golden > :nth-child(3n+1) { grid-column-start: 1; }  /* two rows of three, as in Arena */
   /* past one column: nothing indented any more. Set names over their cards, cards and badges from the left edge */
-  .h-up { display: grid; grid-template-columns: 200px minmax(0, 1fr); column-gap: 14px; }
-  .h-up > * { grid-column: 1 / -1; }
-  .h-up > .h-title { grid-column: 1; margin-bottom: 0; align-self: start; }  /* a header: at the top, beside the first row */
+  /* the first row beside the title, in its card columns; under it when the title is wider than its 200px */
+  .h-up { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 14px; }
+  .h-up > * { flex: 0 0 100%; min-width: 0; }
+  .h-up > .h-title { flex: 0 1 auto; min-width: 200px; max-width: 100%; margin-bottom: 0; }
   .h-up > .h-title > .t { min-width: 0; }
-  .h-up > .h-title + .h-col { grid-column: 2; margin-left: 0; }
+  .h-up > .h-title > .h-chips { display: none; }  /* empty here: no gap for it either */
+  .h-up > .h-cards.h-col { flex-basis: calc(100% - 214px); margin-left: auto; }
   #history.h-flat .h-up { display: block; }
   #history.h-flat .h-up > .h-title { margin-bottom: 6px; }
   #history.h-flat .h-entry:not(.h-probe) { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }  /* the time over the entry */
