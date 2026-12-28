@@ -29,3 +29,13 @@ def test_rewards_counted_from_the_packs():
     assert t.rewards(6, 13, 37) == {"uncommon": 6, "rare": 5, "mythic": 1}  # past a full cycle
     assert t.rewards(6, 14, 7) is None  # the packs do not explain the move: nothing is said
     assert t.rewards(None, 13, 7) is None
+
+
+def test_packs_to_the_next_mythic():
+    assert [t.summary(p)["mythic_packs"] for p in (16, 14, 10, 5, 0, 29, 18, 17)] == [1, 3, 7, 12, 17, 18, 29, 30]
+    for p in range(t.CYCLE):  # the same distance wherever the mythic is named
+        s = t.summary(p)
+        if "mythic" in (s["next"], s["then"]):
+            assert s["mythic_packs"] == (s["packs"] if s["next"] == "mythic" else s["then_packs"])
+        else:
+            assert s["mythic_packs"] > s["then_packs"]

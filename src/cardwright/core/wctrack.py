@@ -5,7 +5,7 @@ pays at 6 and starts over; the uncommon track starts at 3; the rare/mythic track
 then a mythic. Arena keeps one counter, `wcTrackPosition`, 0-29, wrapping at 30. A reward comes
 when the counter reaches 2, 5, 8, ... : one every 3 packs, uncommon and rare/mythic in turn.
 
-The rewards are a fixed table, filled in as packs confirm them (the counter before and after a
+The rewards are a fixed table, confirmed by packs (the counter before and after a
 pack, and the wildcard the client showed as the track's reward; a wildcard found inside the pack
 itself is not a track reward).
 """
@@ -15,19 +15,17 @@ from __future__ import annotations
 CYCLE = 30
 # Wildcards the track gives per pack, on average: each 30 packs, 5 uncommons, 4 rares and a mythic.
 PER_PACK = {"uncommon": 5 / CYCLE, "rare": 4 / CYCLE, "mythic": 1 / CYCLE}
-# place -> reward. Confirmed by packs: 5 (rare, 2026-12-18, 4 to 5), 8 (uncommon, 2026-12-20, 7 to
-# 8), 11 (rare, 2026-12-20, 10 to 11), 17 (mythic, 2026-12-23, 16 to 17). Shown by Arena at position 11 (2026-12-20): a mythic next on
-# the rare/mythic track, so 17 is the mythic (four rares, 23, 29, 5 and 11, then the mythic),
-# and at 17 (2026-12-23): a rare next on that track, so 23 is a rare. 29
-# (rare, 2026-12-27, 27 to 30 over three packs, each of which had its own rare or mythic). The
-# uncommon places, 2 mod 6, follow from the uncommon track starting at 3.
-KNOWN = {5: "rare", 8: "uncommon", 11: "rare", 17: "mythic", 23: "rare", 29: "rare"}
+# place -> reward, each confirmed by packs opened 2026-12-18 to 2026-12-28: every wildcard gained
+# was either in a pack or the track's. 5 paid a rare in both loops, so the table repeats.
+KNOWN = {2: "uncommon", 5: "rare", 8: "uncommon", 11: "rare", 14: "uncommon", 17: "mythic",
+         20: "uncommon", 23: "rare", 26: "uncommon", 29: "rare"}
+
+
+MYTHIC_AT = next(p for p, r in KNOWN.items() if r == "mythic")
 
 
 def kind_at(place: int) -> str:
-    if place in KNOWN:
-        return KNOWN[place]
-    return "uncommon" if place % 6 == 2 else "rare"
+    return KNOWN[place]
 
 
 def next_reward(position: int) -> tuple[int, int]:
@@ -42,7 +40,8 @@ def summary(position: int) -> dict:
     place, packs = next_reward(position)
     after, _ = next_reward(place)
     return {"position": position, "next": kind_at(place), "packs": packs, "filled": 3 - packs,
-            "then": kind_at(after), "then_packs": packs + 3}
+            "then": kind_at(after), "then_packs": packs + 3,
+            "mythic_packs": (MYTHIC_AT - position) % CYCLE or CYCLE}
 
 
 def rewards(before: int | None, after: int | None, packs: int) -> dict[str, int] | None:

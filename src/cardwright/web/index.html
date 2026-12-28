@@ -1774,7 +1774,10 @@ function renderTrack() {
     el("div", { class: "ticks" }, ...[0, 1, 2].map(i => el("i", { class: i < t.filled ? "on" : "" }))),
     el("div", { class: "wtip" },
       el("span", { class: "tk", text: "Next" }), el("span", {}, el("span", { class: "v-" + t.next, text: WCK[t.next] }), ` wildcard after ${packs(t.packs)}`),
-      el("span", { class: "tk", text: "Then" }), el("span", {}, el("span", { class: "v-" + t.then, text: WCK[t.then] }), ` wildcard after ${packs(t.then_packs)}`)));
+      el("span", { class: "tk", text: "Then" }), el("span", {}, el("span", { class: "v-" + t.then, text: WCK[t.then] }), ` wildcard after ${packs(t.then_packs)}`),
+      // the mythic, the track's big one, while it is neither of those two
+      ...(t.next === "mythic" || t.then === "mythic" ? [] : [
+        el("span", { class: "tk", text: "Later" }), el("span", {}, el("span", { class: "v-mythic", text: WCK.mythic }), ` wildcard after ${packs(t.mythic_packs)}`)])));
 }
 function renderVault() {
   const v = state?.vault, box = $("vault");
