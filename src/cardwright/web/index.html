@@ -1172,8 +1172,10 @@ function renderWeights(data) {
   if (!cal.dataset.ready) { cal.dataset.ready = "1"; cal.addEventListener("click", openCalibrate); }
 }
 function currentWeights() {
+  const boxes = $("weights").querySelectorAll("input");
+  if (!boxes.length) return store.get("weights", {});  // the first load comes before the boxes: the saved settings
   const w = {};
-  for (const i of $("weights").querySelectorAll("input")) { const v = typedNum(i.value); if (v >= 0) w[i.dataset.k] = v; }
+  for (const i of boxes) { const v = typedNum(i.value); if (v >= 0) w[i.dataset.k] = v; }
   return w;
 }
 function mode() { return document.querySelector('input[name="mode"]:checked').value; }
