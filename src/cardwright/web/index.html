@@ -730,7 +730,7 @@
       <thead><tr><th></th><th>Set</th><th class="mid">Score</th>
         <th class="mid" title="Expected number of needed cards in one pack">Yield</th><th class="mid" title="Expected new cards per pack">New</th><th class="mid" title="Needed cards that can appear in this set's packs">Needed</th>
         <th class="mid" title="Needed cards no other set has">Exclusive</th>
-        <th class="mid name common">Common</th><th class="mid name uncommon">Uncommon</th><th class="mid name rare">Rare</th><th class="mid name mythic">Mythic</th></tr></thead>
+        <th class="mid name mythic">Mythic</th><th class="mid name rare">Rare</th><th class="mid name uncommon">Uncommon</th><th class="mid name common">Common</th></tr></thead>
       <tbody id="boost-body"></tbody>
       <tbody id="boost-excluded"></tbody>
       <tbody id="boost-notsold"></tbody>
@@ -749,7 +749,7 @@
   <section id="tab-decks" class="hidden">
     <div class="tscroll"><table>
       <colgroup><col class="c-colors"><col><col class="c-format"><col class="c-n"><col class="c-n"><col class="c-n"><col class="c-n"><col class="c-n"></colgroup>
-      <thead><tr><th>Colors</th><th>Deck</th><th>Format</th><th class="mid">Missing</th><th class="mid name common">Common</th><th class="mid name uncommon">Uncommon</th><th class="mid name rare">Rare</th><th class="mid name mythic">Mythic</th></tr></thead>
+      <thead><tr><th>Colors</th><th>Deck</th><th>Format</th><th class="mid">Missing</th><th class="mid name mythic">Mythic</th><th class="mid name rare">Rare</th><th class="mid name uncommon">Uncommon</th><th class="mid name common">Common</th></tr></thead>
       <tbody id="deck-body"></tbody>
     </table></div>
   </section>
@@ -1154,12 +1154,12 @@ function renderWeights(data) {
     box.append(el("label", {}, el("span", { class: "lab " + cls, title, text: label }),
       el("span", { class: "val" }, numBox(input, step, least), ...(suffix ? [el("span", { class: "unit", text: suffix })] : []))));
   };
-  for (const r of RARITY_UP) add(r, r[0].toUpperCase() + r.slice(1), "name " + r, data.weights[r]);
+  for (const r of RARITIES) add(r, r[0].toUpperCase() + r.slice(1), "name " + r, data.weights[r]);
   // the second row's order is free: each under the rarity whose label is about as wide
-  add("decks", "Decks +", "", data.decks, "%");
-  add("exclusive", "Exclusive ×", "", data.exclusive);
-  add("new", "New +", "", data.new, "%");
   add("odds", "Odds ^", "", data.odds);
+  add("new", "New +", "", data.new, "%");
+  add("exclusive", "Exclusive ×", "", data.exclusive);
+  add("decks", "Decks +", "", data.decks, "%");
   fitPanel();
   const cal = $("calibrate");
   if (!cal.dataset.ready) { cal.dataset.ready = "1"; cal.addEventListener("click", openCalibrate); }
@@ -1235,7 +1235,7 @@ function setRow(s, state) {
     el("td", { class: "mid", text: s.per_pack.toFixed(2) }),
     el("td", { class: "mid", text: s.unowned_per_pack.toFixed(1) }),
     num(s.needed), num(s.exclusive),
-    ...RARITY_UP.map(r => { const td = num(s.need[r].length, "name " + r); td.title = `${s.need[r].length} needed of ${s.pool[r]} ${r}s you can still open`; return td; }));
+    ...RARITIES.map(r => { const td = num(s.need[r].length, "name " + r); td.title = `${s.need[r].length} needed of ${s.pool[r]} ${r}s you can still open`; return td; }));
   tr.addEventListener("click", () => toggleRow(s.code));
   tr.addEventListener("contextmenu", (e) => openMenu(e, s, state));
   return tr;
@@ -1328,7 +1328,7 @@ function unavailableRows() {
   if (!total) return [];
   const tr = el("tr", { class: "set unavailable", title: "Needed cards in no included set's packs: craft them with wildcards" },
     el("td"), el("td", {}, el("div", { class: "setcell" }, el("span", { class: "seticon" }), el("span", { class: "setname", text: "Unavailable" }))),
-    el("td"), el("td"), num(total), el("td"), ...RARITY_UP.map(r => num(u[r].length, "name " + r)));
+    el("td"), el("td"), num(total), el("td"), ...RARITIES.map(r => num(u[r].length, "name " + r)));
   tr.addEventListener("click", () => toggleRow("__unavailable"));
   const rows = [tr];
   if (expanded.has("__unavailable")) {
@@ -1460,7 +1460,7 @@ function renderDecks() {
     name.dataset.format = d.format_label || "";
     body.append(el("tr", finishable ? { class: "finishable" } : {}, el("td", {}, mana(d.colors)), name, el("td", { text: d.format_label }),
       el("td", { class: "mid" + (d.missing_cards === 0 ? " done" : ""), text: d.error || (d.missing_cards === 0 ? "complete" : String(d.missing_copies)) }),
-      ...["common", "uncommon", "rare", "mythic"].map(r => el("td", { class: "mid name " + r, text: m[r] ? String(m[r]) : "" }))));
+      ...RARITIES.map(r => el("td", { class: "mid name " + r, text: m[r] ? String(m[r]) : "" }))));
   }
 }
 
@@ -1651,7 +1651,7 @@ async function calibDone() {
   const now = { common: 1, uncommon: 3, rare: 10, mythic: 20, exclusive: 2, new: 20, decks: 50, odds: 1, ...currentWeights() };
   const mine = { ...fit.weights, exclusive: fit.exclusive, new: fit.new, decks: fit.decks, odds: fit.odds };
   const rows = [["Common", "common", "name common"], ["Uncommon", "uncommon", "name uncommon"], ["Rare", "rare", "name rare"], ["Mythic", "mythic", "name mythic"],
-    ["Decks +", "decks", "", "%"], ["Exclusive ×", "exclusive", ""], ["New +", "new", "", "%"], ["Odds ^", "odds", ""]];  // the panel's order
+    ["Decks +", "decks", "", "%"], ["Exclusive ×", "exclusive", ""], ["New +", "new", "", "%"], ["Odds ^", "odds", ""]];
   // old → new, the new value green when it rose and red when it fell; the arrow says the same
   // without colour, in its own column so the numbers stay aligned
   const res = el("div", { class: "c-res" }, ...rows.flatMap(([label, k, cls, unit = ""]) => {
@@ -2107,7 +2107,7 @@ function historyEntry(e, setNames) {
   } else {
     for (const p of e.packs || []) chip(`${signed(p.delta)} ${p.set ? (setNames[p.set] || p.set) : "Unknown"} pack${Math.abs(p.delta) === 1 ? "" : "s"}`, p.delta);
     if (e.vault) chip(`${signed(e.vault)}% vault`, e.vault, e.vault_total != null ? `Vault: ${e.vault_total.toFixed(1)}%` : "");
-    for (const [r, n] of Object.entries(e.wildcards || {})) chip(`${signed(n)} ${r} wildcard${Math.abs(n) === 1 ? "" : "s"}`, n);
+    for (const [r, n] of RARITIES.filter(r => e.wildcards?.[r]).map(r => [r, e.wildcards[r]])) chip(`${signed(n)} ${r} wildcard${Math.abs(n) === 1 ? "" : "s"}`, n);
     if (e.gold) chip(`${signed(e.gold)} gold`, e.gold);
     if (e.gems) chip(`${signed(e.gems)} gems`, e.gems);
     for (const [t, n] of Object.entries(e.draft?.tokens || {})) chip(`${signed(n)} ${t}${Math.abs(n) === 1 ? "" : "s"}`, n, "Paid to enter");
