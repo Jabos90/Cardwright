@@ -201,6 +201,10 @@
   #deck-body tr.finishable > td:first-child { position: relative; }
   /* the bar reaches over the row's bottom line, so it runs unbroken past the next finishable deck */
   #deck-body tr.finishable > td:first-child::before { content: ""; position: absolute; left: 0; top: 0; bottom: -1px; width: 4px; background: var(--accent); }
+  #deck-body tr.opens { cursor: pointer; }
+  #deck-body tr.opens:not(.finishable):hover > td { background: var(--hover); }
+  #deck-body tr.opens.finishable:hover > td { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  #deck-body tr.detail > td { background: var(--bg); padding: 8px 14px 12px; }
   #deck-body tr.gap > td { height: 10px; padding: 0; background: var(--bg); border: 0; }  /* between the finishable decks and the rest */
   #deck-body td.dname { position: relative; padding-right: 28px; }
   #deck-body .dcraft { position: absolute; right: 10px; top: 50%; transform: translateY(-52%); color: var(--accent); font-size: 14px; line-height: 1; cursor: default; }
@@ -1263,11 +1267,14 @@ function showMythicTip(td, s) {
   mtip.style.left = Math.max(8, Math.min(r.left + r.width / 2 - mtip.offsetWidth / 2, innerWidth - mtip.offsetWidth - 8)) + "px";
   mtip.style.top = (r.bottom + 6) + "px";
 }
-function cardGrid(lists, set) {
+function cardGrid(lists, set) {  // rarity -> names, or [name, copies] where the copies matter
   const grid = el("div", { class: "detail-grid" });
-  for (const r of ["mythic", "rare", "uncommon", "common"]) {
-    const col = el("div", {}, el("h4", { class: "name " + r, text: `${r} (${lists[r].length})` }));
-    for (const nm of lists[r]) col.append(el("div", {}, el("span", { class: "hov", text: nm, "data-name": nm, "data-set": set || "" })));
+  for (const r of RARITIES) {
+    const col = el("div", {}, el("h4", { class: "name " + r, text: `${r} (${lists[r].reduce((t, c) => t + (Array.isArray(c) ? c[1] : 1), 0)})` }));
+    for (const c of lists[r]) {
+      const [nm, n] = Array.isArray(c) ? c : [c, 1];
+      col.append(el("div", {}, n > 1 ? `${n}× ` : null, el("span", { class: "hov", text: nm, "data-name": nm, "data-set": set || "" })));
+    }
     grid.append(col);
   }
   return grid;
@@ -1446,6 +1453,19 @@ function canFinish(d) {
   if (!d.missing_cards || !m || !wc || m.not_craftable) return false;
   return ["common", "uncommon", "rare", "mythic"].every(r => (m[r] || 0) <= (wc[r] || 0));
 }
+const openDecks = new Set();  // ids of the decks whose missing cards are shown
+// the row itself stays, so a commander picture shown by its name can be put away: it would cover the list
+function toggleDeck(d, tr) {
+  hovered = null; preview.classList.add("hidden");
+  if (openDecks.delete(d.id)) tr.nextElementSibling.remove();
+  else { openDecks.add(d.id); tr.after(deckDetail(d)); }
+}
+function deckDetail(d) {
+  const td = el("td", { colspan: "8" }, cardGrid(d.missing));
+  const none = d.missing.not_craftable;
+  if (none.length) td.append(el("div", { class: "detail-actions", text: "Not craftable: " + none.map(([nm, n]) => (n > 1 ? `${n}× ` : "") + nm).join(", ") }));
+  return el("tr", { class: "detail" }, td);
+}
 function renderDecks() {
   const body = $("deck-body"); body.replaceChildren();
   requestAnimationFrame(fitDecks);
@@ -1461,9 +1481,14 @@ function renderDecks() {
     if (d.precon) name.append(el("span", { class: "tag", text: "precon" }));
     if (finishable) name.append(el("span", { class: "dcraft", title: "Craftable now: you have the wildcards for every missing card", text: CRAFT_GLYPH }));
     name.dataset.format = d.format_label || "";
-    body.append(el("tr", finishable ? { class: "finishable" } : {}, el("td", {}, mana(d.colors)), name, el("td", { text: d.format_label }),
+    const opens = d.missing_cards > 0;
+    const tr = el("tr", { class: [finishable ? "finishable" : "", opens ? "opens" : ""].join(" ").trim() }, el("td", {}, mana(d.colors)), name, el("td", { text: d.format_label }),
       el("td", { class: "mid" + (d.missing_cards === 0 ? " done" : ""), text: d.error || (d.missing_cards === 0 ? "complete" : String(d.missing_copies)) }),
-      ...RARITIES.map(r => el("td", { class: "mid name " + r, text: m[r] ? String(m[r]) : "" }))));
+      ...RARITIES.map(r => el("td", { class: "mid name " + r, text: m[r] ? String(m[r]) : "" })));
+    body.append(tr);
+    if (!opens) continue;
+    tr.addEventListener("click", () => toggleDeck(d, tr));
+    if (openDecks.has(d.id)) body.append(deckDetail(d));
   }
 }
 
@@ -1479,7 +1504,7 @@ const measure = (() => { const c = document.createElement("canvas").getContext("
 function fitDecks() {
   const table = $("deck-body").closest("table"), wrap = table.parentElement;
   if (!wrap.clientWidth) return;  // tab hidden: fitted when shown
-  const rows = [...$("deck-body").querySelectorAll("tr:not(.gap)")];
+  const rows = [...$("deck-body").querySelectorAll("tr:not(.gap):not(.detail)")];
   const font = fontOf(table);  // the table's, not a format cell's: hidden cells have font size 0
   const fmtW = Math.ceil(Math.max(measure("Format", font), ...rows.map(r => measure(r.children[2].textContent, font)))) + CELL_PAD;
   const nameW = Math.ceil(Math.max(0, ...rows.map(r => { const td = r.children[1];

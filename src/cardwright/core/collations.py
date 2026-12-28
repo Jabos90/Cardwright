@@ -16,6 +16,7 @@ KNOWN: dict[str, str] = {
     "100044": "OTJ",  # learned from an opening, 2026-12-27
     "100046": "BLB",  # learned from an opening, 2026-12-24
     "100048": "FDN",  # learned from an opening, 2026-12-26
+    "100052": "DFT",  # learned from an opening, 2026-12-27
     "100055": "EOE",
     "100058": "ECL",
     "100060": "SOS",  # learned from an opening, 2026-12-25

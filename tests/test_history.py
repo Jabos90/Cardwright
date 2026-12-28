@@ -264,6 +264,16 @@ def test_printing_for_hover(card_db):
     assert brawl and all(r["commander"] in card_db.by_id for r in brawl)
 
 
+def test_missing_cards_are_listed_per_deck():
+    rows = [r for r in workspace.Workspace.load().decks() if r["error"] is None]
+    assert any(r["missing_cards"] for r in rows)
+    for r in rows:
+        cards = [c for v in r["missing"].values() for c in v]
+        assert len({name for name, _ in cards}) == len(cards) == r["missing_cards"]
+        assert sum(n for _, n in cards) == r["missing_copies"]
+        assert {k: sum(n for _, n in v) for k, v in r["missing"].items() if v} == r["missing_by_rarity"]
+
+
 def _start_with_old_scan(tmp_path, monkeypatch, results):
     log = tmp_path / "Player.log"
     log.write_text("[UnityCrossThreadLogger]start\n", encoding="utf-8")

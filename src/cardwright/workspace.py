@@ -960,18 +960,20 @@ class Workspace:
         for d in sorted(self.decks_by_id.values(), key=lambda d: (d.format or "", d.is_precon, self.display_name(d).lower())):
             row = {"id": d.deck_id, "name": self.display_name(d), "format": d.format,
                    "format_label": self.labels.format(d.format), "precon": d.is_precon,
-                   "colors": self.deck_colors(d), "missing_cards": None, "missing_copies": None, "missing_by_rarity": None,
+                   "colors": self.deck_colors(d), "missing_cards": None, "missing_copies": None, "missing_by_rarity": None, "missing": None,
                    "error": None, "commander": None}
             if d.zones is None:
                 row["error"] = "contents unknown"
             else:
                 n = deck_needs(d, owned, self.card_db)
                 row["missing_cards"], row["missing_copies"] = n.missing_cards, n.missing_copies
-                by = Counter()
+                # rarity -> [name, copies], by name: listed when the deck's row is opened
+                lists = {k: [] for k in (*RARITY_KEY.values(), "not_craftable")}
                 for name, copies in n.missing.items():
                     r = craft_rarity(name, self.card_db, self.non_craftable)
-                    by[RARITY_KEY.get(r, "not_craftable")] += copies
-                row["missing_by_rarity"] = dict(by)
+                    lists[RARITY_KEY.get(r, "not_craftable")].append([name, copies])
+                row["missing"] = lists
+                row["missing_by_rarity"] = {k: sum(c for _, c in v) for k, v in lists.items() if v}
                 commanders = sorted(d.zones.get("CommandZone") or {})
                 row["commander"] = commanders[0] if commanders else None
                 # hover shows the commander in the style picked for it in the deck, if any
