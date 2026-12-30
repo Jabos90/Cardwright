@@ -57,9 +57,9 @@ def unfinished(decks: Iterable[Deck], owned: Counter[str], card_db: CardDB) -> l
 
 def wishlist(needs: list[DeckNeeds], card_db: CardDB, non_craftable: set[int],
              wildcards: dict[str, int], focus_deck: str | None = None,
-             in_packs: set[str] | None = None) -> list[WishItem]:
+             in_packs: set[str] | None = None, craft_only: bool = False) -> list[WishItem]:
     """`in_packs`: names some pack on sale can give; a craftable card outside it is craft-only
-    and comes first among cards needed by as many decks."""
+    and comes first among cards needed by as many decks. `craft_only`: list only those."""
     items: dict[str, WishItem] = {}
     for n in needs:
         for name, copies in n.missing.items():
@@ -80,6 +80,8 @@ def wishlist(needs: list[DeckNeeds], card_db: CardDB, non_craftable: set[int],
     ranked = sorted(items.values(), key=order)
     if focus_deck is not None:
         ranked = [i for i in ranked if focus_deck in i.decks]
+    if craft_only:
+        ranked = [i for i in ranked if i.craft_only]
 
     # Craftable now: greedy down the shown list, per rarity.
     left = {r: wildcards.get(RARITY_KEY[r], 0) for r in CRAFT_RARITIES}

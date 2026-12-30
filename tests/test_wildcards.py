@@ -44,6 +44,16 @@ def test_focus_keeps_global_order(card_db):
     assert [i.name for i in focus] == ["Rest in Peace", "Shock"]
 
 
+def test_craft_only_filter(card_db):
+    """Only cards in no pack, and the wildcards go to those: not to a hidden card above them."""
+    ns = [needs("a", {"Rest in Peace": 1, "Shock": 1}), needs("b", {"Shock": 1}), needs("c", {"Llanowar Elves": 1})]
+    packs = {"Shock", "Rest in Peace"}
+    every = wishlist(ns, card_db, set(), {"common": 1}, in_packs=packs)
+    assert [(i.name, i.craftable_now) for i in every][0] == ("Shock", True)
+    only = wishlist(ns, card_db, set(), {"common": 1}, in_packs=packs, craft_only=True)
+    assert [(i.name, i.craftable_now) for i in only] == [("Llanowar Elves", True)]
+
+
 def test_brawl_wishlist(card_db, log_state):
     # The decks and scan of the made-up logs: every listed card has a crafting rarity and a positive count.
     import json

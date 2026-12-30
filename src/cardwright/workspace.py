@@ -1075,14 +1075,14 @@ class Workspace:
         }
 
     def wishlist(self, formats: set[str] | None, precons: bool, rarities: set[str] | None,
-                 focus: str | None, not_sold: set[str] | None = None) -> dict:
+                 focus: str | None, not_sold: set[str] | None = None, craft_only: bool = False) -> dict:
         decks, needs = self._needs(formats, precons)
         wc = self.scan.wildcards
         if self.pools is None:
             self.pools = build_pools(self.card_db)
         on = default_enabled(self.pools) - (not_sold or set())
         in_packs = {name for code in on for name in self.pools[code].cards}
-        items = wishlist(needs, self.card_db, self.non_craftable, wc, focus, in_packs)
+        items = wishlist(needs, self.card_db, self.non_craftable, wc, focus, in_packs, craft_only)
         # "Needed" counts every rarity, also the ones hidden from the list.
         totals = wildcard_totals(items, wc)
         if rarities is not None:

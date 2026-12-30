@@ -708,7 +708,7 @@
 
   <div class="filters">
     <fieldset><legend>Deck formats</legend><div class="chips" id="formats"></div></fieldset>
-    <fieldset id="opts-box"><legend>Options</legend><div class="opts"><label class="chip"><input type="checkbox" id="precons"> Include precon decks</label><label class="chip" id="hide-done-box"><input type="checkbox" id="hide-done"> Hide complete decks</label></div></fieldset>
+    <fieldset id="opts-box"><legend>Options</legend><div class="opts"><label class="chip"><input type="checkbox" id="precons"> Include precon decks</label><label class="chip" id="craft-only-box" title="Show only cards in no pack on sale: crafting is the only way to get them"><input type="checkbox" id="craft-only"> "Craft Only" Only</label><label class="chip" id="hide-done-box"><input type="checkbox" id="hide-done"> Hide complete decks</label></div></fieldset>
     <fieldset id="focus-box"><legend>Deck focus</legend>
       <div class="focus-line" id="focus-line">
       <div class="picker" id="focus">
@@ -995,6 +995,7 @@ function query() {
   if (focus) p.set("deck", focus);
   const notSold = [...notSoldSets()];  // craft-only: in none of the packs on sale
   if (notSold.length) p.set("notsold", notSold.join(","));
+  if ($("craft-only").checked) p.set("craftonly", "1");
   return p;
 }
 
@@ -1024,6 +1025,9 @@ async function loadWishlist() {
       el("td", { class: "mid" }, miss),
       el("td", { class: "mid", text: String(i.decks.length), title: i.decks.join("\n") }),
       el("td", { class: "decklist" }, ...i.decks.map(n => el("span", { class: "dk", text: n })))));
+  }
+  if (!data.items.length && $("craft-only").checked) {
+    body.append(el("tr", {}, el("td", { colspan: "5", class: "none", text: 'No missing cards are "Craft Only"' })));
   }
   requestAnimationFrame(fitWish);
 }
@@ -2676,6 +2680,7 @@ function showTab(tab) {
   $("rank-box").classList.toggle("hidden", tab !== "boost");
   $("track-box").classList.toggle("hidden", !(["boost", "wish"].includes(tab) && state?.wc_track));
   $("hide-done-box").classList.toggle("hidden", tab !== "decks");
+  $("craft-only-box").classList.toggle("hidden", tab !== "wish");
   document.body.classList.toggle("fit", ["boost", "wish", "decks"].includes(tab));
   fitHeights();
   fitPanel();
@@ -2694,7 +2699,8 @@ function fitHeights() {
 addEventListener("resize", fitHeights);
 // The wildcard track sits after Deck focus; when that leaves it a row of its own (the Ranking toggle
 // beside Deck focus fills theirs), it goes under Options instead, in the room beside Deck formats. Once
-// Options has a row of its own under Deck formats, the track stays beside Options while it fits there.
+// Options has a row of its own under Deck formats, the track sits beside Options, or under it when the
+// row has no room for both.
 function trackHome() {  // the track after Deck focus, Options unwrapped, no row ends
   document.querySelectorAll(".filters > .brk").forEach(b => b.remove());
   const track = $("track-box"), opts = $("opts-box"), col = opts.parentElement;
@@ -2745,13 +2751,14 @@ function fitTrack() {
     opts.before(wrap); wrap.append(opts, track); fitHeights();
     return;
   }
-  opts.after(track); fitHeights();  // Options on a row of its own: the track beside it, while that row has room
-  if (Math.abs(top(track) - top(opts)) > 1) { $("focus-box").after(track); fitHeights(); }
+  opts.after(track); fitHeights();  // Options on a row of its own: the track beside it, or under it above Deck focus
 }
 addEventListener("resize", () => fitPanel());
 { const ro = new ResizeObserver(fitHeights);  // what sits above the tables can change height
   for (const e of [document.querySelector("header"), document.querySelector(".filters"), $("wc")]) if (e) ro.observe(e); }
 $("hide-done").checked = store.get("hide-done", false);
+$("craft-only").checked = store.get("craft-only", false);
+$("craft-only").addEventListener("change", () => { store.set("craft-only", $("craft-only").checked); loadWishlist(); });
 $("hide-done").addEventListener("change", () => { store.set("hide-done", $("hide-done").checked); renderDecks(); });
 
 async function post(path) { return fetch(path, { method: "POST", headers: { "X-Cardwright": "1" } }); }

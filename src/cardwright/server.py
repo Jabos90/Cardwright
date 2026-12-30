@@ -678,6 +678,7 @@ class Handler(BaseHTTPRequestHandler):
                 rarities=_csv(q, "rarity"),
                 focus=q.get("deck", [None])[0] or None,
                 not_sold=_csv(q, "notsold"),
+                craft_only=q.get("craftonly", ["0"])[0] == "1",
             ))
         if url.path == "/api/calibrate/questions":
             q = parse_qs(url.query)
