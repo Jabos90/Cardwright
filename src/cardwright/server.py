@@ -301,6 +301,7 @@ class Watcher(threading.Thread):
     seconds until the collection can be read. Leaving the pack view, deck builder or store runs a
     quiet scan. Every step is printed, so the console shows if, when and why a scan failed."""
     RETRY = 5
+    AGAIN = (2, 3, 5, 10)  # a failed quiet scan is tried again after this many seconds each
     REPEAT = 60  # Arena writes several StartHook lines per login: one session scan covers them
 
     def __init__(self, auto_scan: bool):
@@ -315,6 +316,17 @@ class Watcher(threading.Thread):
         self.visit: str | None = None  # the current stay in the deck views (DECK_VIEWS)
         self.visits = 0
         self.at_start = False  # the one try when Cardwright starts with the stored scan older than Arena's session
+
+        self.again: tuple | None = None  # a quiet scan that failed: (trigger, its options, tries, when next)
+
+    def quiet_scan(self, trigger: str, tries: int = 0, **opts) -> None:
+        """A quiet scan. The collection cannot always be read for a moment (between matches, say), so
+        a failed one is tried again (AGAIN) until a match starts; the login after it scans anyway."""
+        ok, check = scan(trigger, quiet=True, **opts)
+        if ok or check == "process_running" or tries >= len(self.AGAIN):
+            self.again = None
+        else:
+            self.again = (trigger, opts, tries + 1, time.monotonic() + self.AGAIN[tries])
 
     def new_visit(self) -> str:
         self.visits += 1
@@ -366,7 +378,7 @@ class Watcher(threading.Thread):
             # Arena moves the old log to Player-prev.log and starts a new one when it launches
             self.offset, self.file_id = 0, file_id
             print("[arena] game launched (new Player.log): waiting for login", flush=True)
-            self.session_pending = False
+            self.session_pending, self.again = False, None
         if st.st_size > self.offset:
             with open(log, "rb") as f:
                 f.seek(self.offset)
@@ -394,21 +406,28 @@ class Watcher(threading.Thread):
                         visit = self.visit = self.visit or self.new_visit()
                     if scene in CHECK_AFTER:
                         print(f"[arena] left {scene}: quiet scan", flush=True)
-                        scan(scene, quiet=True, visit=visit)
+                        self.quiet_scan(scene, visit=visit)
                     self.visit = (visit or self.new_visit()) if to in DECK_VIEWS else None
                 for marker in CHECK_ON:
                     if marker in text:
                         print(f"[arena] {marker[4:]}: quiet scan", flush=True)
-                        scan(marker[4:], quiet=True)
+                        self.quiet_scan(marker[4:])
                 for source in dict.fromkeys(_SOURCE.findall(text)):
                     if source not in SOURCE_SKIP:
                         print(f"[arena] inventory change from {source}: quiet scan", flush=True)
-                        scan(source, quiet=True)
+                        self.quiet_scan(source)
+            if text.rfind("MatchGameRoomStateType_Playing") > text.rfind("MatchGameRoomStateType_MatchCompleted"):
+                self.again = None  # a match started
+        if self.again and time.monotonic() >= self.again[3]:
+            trigger, opts, tries, _ = self.again
+            print(f"[scan {trigger}] trying again ({tries} of {len(self.AGAIN)})", flush=True)
+            self.quiet_scan(trigger, tries, **opts)
         if self.session_pending and time.monotonic() >= self.next_try:
             self.attempts += 1
             print(f"[scan session] attempt {self.attempts}", flush=True)
             ok, check = scan("session")
             if ok:
+                self.again = None
                 self.session_pending, self.scanned, self.at_start = False, time.monotonic(), False
                 threading.Thread(target=_refresh_packets, daemon=True).start()  # Arena may have new packets
             elif check == "process_running":

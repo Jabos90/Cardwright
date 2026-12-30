@@ -408,6 +408,60 @@ def test_watcher_scans_after_a_reward(tmp_path, monkeypatch):
     assert calls == ["CampaignGraphTieredRewardNode"]
 
 
+def test_a_failed_quiet_scan_is_tried_again(tmp_path, monkeypatch):
+    """The collection cannot be read right after a match: the prize's scan is tried again until it
+    passes, not left for the next login; tries end after a while, when a match starts and with the game."""
+    log = tmp_path / "Player.log"
+    log.write_text("[UnityCrossThreadLogger]start\n", encoding="utf-8")
+    monkeypatch.setattr(workspace, "USE_ARENA", True)
+    monkeypatch.setattr(workspace, "ARENA_LOGS", tmp_path)
+    monkeypatch.setattr(server, "reload", lambda: None)
+    fake = workspace.Workspace(checked_at=datetime.now(timezone.utc).isoformat(),
+                               log_started=datetime.now(timezone.utc) - timedelta(hours=1))
+    monkeypatch.setattr(server, "workspace", lambda: fake)
+    calls, result = [], [(False, "walk")]
+    monkeypatch.setattr(server, "scan", lambda trigger, quiet=False, visit=None: calls.append((trigger, visit)) or result[0])
+    clock = [1000.0]
+    monkeypatch.setattr(server.time, "monotonic", lambda: clock[0])
+    w = server.Watcher(auto_scan=True)
+    w.tick()
+
+    def write(line):
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+        w.tick()
+
+    def wait(seconds):
+        for _ in range(seconds):
+            clock[0] += 1
+            w.tick()
+    write("<== EventClaimPrize {}")
+    assert len(calls) == 1
+    wait(1)
+    assert len(calls) == 1  # not at once
+    result[0] = (True, None)
+    wait(1)
+    assert calls == [("EventClaimPrize", None)] * 2
+    wait(200)
+    assert len(calls) == 2  # passed: done
+    result[0] = (False, "walk")
+    write('Client.SceneChange {"fromSceneName":"DeckBuilder","toSceneName":"Home"}')
+    wait(200)
+    assert len(calls) == 2 + 1 + len(w.AGAIN) and w.again is None  # given up after the last try
+    assert calls[-1] == calls[2] and calls[2][1]  # the same visit each time
+    n = len(calls)
+    write("<== EventClaimPrize {}")
+    write('{"stateType":"MatchGameRoomStateType_Playing"}')
+    wait(200)
+    assert len(calls) == n + 1  # a match started: no more tries
+    write('{"stateType":"MatchGameRoomStateType_MatchCompleted"}\n<== EventClaimPrize {}')
+    assert w.again  # the match is over: tried again as usual
+    result[0] = (False, "process_running")
+    n = len(calls)
+    wait(200)
+    assert len(calls) == n + 1  # Arena was closed: no more tries
+
+
 def test_event_messages_capped_newest_first():
     msgs = {str(i): {"at": f"2026-12-{i:02d}", "name": "EventJoin", "text": "x" * 100} for i in range(1, 11)}
     kept = workspace._newest_within(msgs, 350)
