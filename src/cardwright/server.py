@@ -676,7 +676,7 @@ class Handler(BaseHTTPRequestHandler):
                 formats=_csv(q, "formats"),
                 precons=q.get("precons", ["0"])[0] == "1",
                 rarities=_csv(q, "rarity"),
-                focus=q.get("deck", [None])[0] or None,
+                focus=_csv(q, "focus"),
                 not_sold=_csv(q, "notsold"),
                 craft_only=q.get("craftonly", ["0"])[0] == "1",
             ))
@@ -702,7 +702,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(ws.boosters(
                 formats=_csv(q, "formats"),
                 precons=q.get("precons", ["0"])[0] == "1",
-                focus=q.get("deck", [None])[0] or None,
+                focus=_csv(q, "focus"),
                 off=_csv(q, "off"),
                 weights=weights or None,
                 plain=q.get("mode", ["weighted"])[0] == "count",

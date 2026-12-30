@@ -56,7 +56,7 @@ def unfinished(decks: Iterable[Deck], owned: Counter[str], card_db: CardDB) -> l
 
 
 def wishlist(needs: list[DeckNeeds], card_db: CardDB, non_craftable: set[int],
-             wildcards: dict[str, int], focus_deck: str | None = None,
+             wildcards: dict[str, int], focus: set[str] | None = None,
              in_packs: set[str] | None = None, craft_only: bool = False) -> list[WishItem]:
     """`in_packs`: names some pack on sale can give; a craftable card outside it is craft-only
     and comes first among cards needed by as many decks. `craft_only`: list only those."""
@@ -78,8 +78,8 @@ def wishlist(needs: list[DeckNeeds], card_db: CardDB, non_craftable: set[int],
         return (-i.deck_count, not i.craft_only, -i.copies, -(i.rarity if i.rarity is not None else -1), i.name)
 
     ranked = sorted(items.values(), key=order)
-    if focus_deck is not None:
-        ranked = [i for i in ranked if focus_deck in i.decks]
+    if focus is not None:  # it picks the cards; their order stays that of every deck (user's choice)
+        ranked = [i for i in ranked if focus.intersection(i.decks)]
     if craft_only:
         ranked = [i for i in ranked if i.craft_only]
 

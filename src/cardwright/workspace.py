@@ -1024,7 +1024,7 @@ class Workspace:
         decks = self._picked(formats, precons)
         return decks, unfinished(decks, self.owned(), self.card_db)
 
-    def boosters(self, formats: set[str] | None, precons: bool, focus: str | None,
+    def boosters(self, formats: set[str] | None, precons: bool, focus: set[str] | None,
                  off: set[str] | None, weights: dict[str, float] | None, plain: bool,
                  exclusive: float | None = None, new_bonus: float | None = None,
                  odds: float | None = None, decks_bonus: float | None = None) -> dict:
@@ -1045,7 +1045,7 @@ class Workspace:
                                    self.mythic_rates())
         # The wildcard track's share of one pack, the same for either kind of pack: a wildcard is a
         # needed card for sure, worth its rarity's weight (1 in plain count), for rarities still needed.
-        ranked = [n for n in needs if focus is None or n.deck.deck_id == focus]
+        ranked = [n for n in needs if focus is None or n.deck.deck_id in focus]
         need_r = {RARITY_KEY.get(craft_rarity(nm, self.card_db, self.non_craftable)) for n in ranked for nm in n.missing}
         weight = {RARITY_KEY[r]: v for r, v in (w or DEFAULT_WEIGHTS).items()}
         track = sum(per * (1.0 if plain else weight[r]) for r, per in wctrack.PER_PACK.items() if r in need_r)
@@ -1075,7 +1075,7 @@ class Workspace:
         }
 
     def wishlist(self, formats: set[str] | None, precons: bool, rarities: set[str] | None,
-                 focus: str | None, not_sold: set[str] | None = None, craft_only: bool = False) -> dict:
+                 focus: set[str] | None, not_sold: set[str] | None = None, craft_only: bool = False) -> dict:
         decks, needs = self._needs(formats, precons)
         wc = self.scan.wildcards
         if self.pools is None:

@@ -137,12 +137,14 @@
 
   /* deck focus: a custom list so colors sit on the left and the missing count on the right */
   .picker { position: relative; width: 400px; max-width: 100%; flex: 0 1 auto; min-width: 0; }  /* shrinks with a narrow panel */
-  .picker li > span:nth-child(2), .picker > button > span:last-of-type { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .picker li > .nm, .picker > button > span:last-of-type { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .picker > button { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; font: inherit; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; min-height: 32px; }
   .picker > button::after { content: "▾"; margin-left: auto; color: var(--muted); }
   .picker ul { position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); max-height: 360px; overflow: auto; outline: none; }
-  .picker li { display: grid; grid-template-columns: 92px 1fr auto; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 5px; cursor: pointer; }
-  .picker ul.no-pips li { grid-template-columns: minmax(0, 1fr) auto; } .picker ul.no-pips li > span:first-child { display: none; }  /* once a name would be cut */
+  .picker li { display: grid; grid-template-columns: auto 92px 1fr auto; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 5px; cursor: pointer; }
+  .picker ul.no-pips li { grid-template-columns: auto minmax(0, 1fr) auto; } .picker ul.no-pips .mana { display: none; }
+  .picker li > .none { grid-column: 1 / -1; }
+  .picker li input { margin: 0; pointer-events: none; }  /* the whole row is the button */  /* once a name would be cut */
   .picker ul.no-word .mw { display: none; }  /* once a name would show under 20 characters */
   .picker li.active { background: var(--hover); }
   .picker li[aria-selected="true"] { font-weight: 600; }
@@ -713,7 +715,7 @@
       <div class="focus-line" id="focus-line">
       <div class="picker" id="focus">
         <button type="button" aria-haspopup="listbox" aria-expanded="false"></button>
-        <ul role="listbox" class="hidden" tabindex="-1"></ul>
+        <ul role="listbox" aria-multiselectable="true" class="hidden" tabindex="-1"></ul>
       </div>
       </div>
     </fieldset>
@@ -868,7 +870,7 @@ window.fetch = async (url, opts) => {
 const RARITIES = ["mythic", "rare", "uncommon", "common"];
 const CRAFT_GLYPH = "⚒";  // hammer and pick: you can craft this now
 let state = null;
-let focus = "";            // focused deck id, "" = none
+let focus = new Set();     // focused deck ids, none = every deck
 const hiddenRarities = new Set();
 
 function el(tag, attrs = {}, ...kids) {
@@ -951,39 +953,60 @@ function focusOptions() {
 }
 function renderPicker() {
   const opts = focusOptions();
-  if (focus && !opts.some(d => d.id === focus)) focus = "";
+  // a completed deck leaves the focus; one the filters hide comes back with them
+  for (const d of state.decks) if (d.missing_cards === 0 && focus.delete(d.id)) saveFocus();
+  const on = focusOn();
   const btn = $("focus").querySelector("button"); btn.replaceChildren();
-  const cur = opts.find(d => d.id === focus);
-  if (cur) btn.append(mana(cur.colors), el("span", { text: cur.name })); else btn.append(el("span", { class: "none", text: "None" }));
-  const ul = $("focus").querySelector("ul"); ul.replaceChildren();
-  ul.append(el("li", { role: "option", "data-id": "", "aria-selected": String(!focus) }, el("span"), el("span", { class: "none", text: "None" }), el("span")));
+  if (on.length === 1) btn.append(mana(on[0].colors));
+  btn.append(on.length ? el("span", {}) : el("span", { class: "none", text: "None" }));
+  const ul = $("focus").querySelector("ul"), at = ul.scrollTop, active = ul.querySelector("li.active")?.dataset.id;
+  ul.replaceChildren();
+  ul.append(el("li", { role: "option", "data-id": "", "aria-selected": String(!on.length) }, el("span", { class: "none", text: "None" })));
   for (const d of opts) {
-    ul.append(el("li", { role: "option", "data-id": d.id, "aria-selected": String(d.id === focus) },
-      mana(d.colors), el("span", { text: d.name }), el("span", { class: "miss" }, `${d.missing_copies}`, el("span", { class: "mw", text: " missing" }))));
+    const box = el("input", { type: "checkbox", tabindex: "-1", "aria-hidden": "true" }); box.checked = focus.has(d.id);
+    ul.append(el("li", { role: "option", "data-id": d.id, "aria-selected": String(focus.has(d.id)) },
+      box, mana(d.colors), el("span", { class: "nm", text: d.name }), el("span", { class: "miss" }, `${d.missing_copies}`, el("span", { class: "mw", text: " missing" }))));
   }
-  if (typeof fitPickList === "function") fitPickList();
+  if (active !== undefined) [...ul.children].find(li => li.dataset.id === active)?.classList.add("active");
+  ul.scrollTop = at;  // ticking a deck leaves the list where it is
+  if (typeof fitPickList === "function") { fitPickBtn(); fitPickList(); }
 }
+const focusOn = () => focusOptions().filter(d => focus.has(d.id));  // the focused decks in the list
+const saveFocus = () => store.set("focus", [...focus]);
 const pick = $("focus"), pickBtn = pick.querySelector("button"), pickList = pick.querySelector("ul");
 function openPicker(open) {
   pickList.classList.toggle("hidden", !open); pickBtn.setAttribute("aria-expanded", String(open));
   if (open) { fitPickList(); setActive(pickList.querySelector('[aria-selected="true"]')); pickList.focus(); }
 }
+function fitPickBtn() {  // the focused decks' names, or how many they are once the names would be cut
+  const on = state?.decks ? focusOn() : [], text = pickBtn.querySelector("span:last-of-type");
+  if (!on.length || !text) return pickBtn.removeAttribute("title");
+  const names = on.map(d => d.name);
+  text.textContent = names.join(", ");
+  pickBtn.title = names.join("\n");
+  if (on.length > 1 && text.scrollWidth > text.clientWidth) text.textContent = `${on.length} decks`;
+}
 function fitPickList() {  // the colour column goes once a deck name would be cut
   if (pickList.classList.contains("hidden")) return;
   pickList.classList.remove("no-pips", "no-word");
-  const names = [...pickList.querySelectorAll("li > span:nth-child(2)")];
+  const names = [...pickList.querySelectorAll("li > .nm")];
   const cut = names.some(e => e.scrollWidth > e.clientWidth + 0.5);
   pickList.classList.toggle("no-pips", cut);
   // then " missing" goes once a cut name would show fewer than 20 of its characters
   const shown = (e) => e.clientWidth / (e.scrollWidth / e.textContent.length);
   if (cut && names.some(e => e.scrollWidth > e.clientWidth + 0.5 && shown(e) < 20)) pickList.classList.add("no-word");
 }
-new ResizeObserver(fitPickList).observe(pick);
+new ResizeObserver(() => { fitPickBtn(); fitPickList(); }).observe(pick);
 function setActive(li) {
   pickList.querySelectorAll("li.active").forEach(x => x.classList.remove("active"));
   if (li) { li.classList.add("active"); li.scrollIntoView({ block: "nearest" }); }
 }
-function choose(id) { focus = id; openPicker(false); renderPicker(); loadWishlist(); loadBoosters(); pickBtn.focus(); }
+function choose(id) {  // a deck is ticked or not, with the list left open; None clears them all and closes it
+  if (id) { if (!focus.delete(id)) focus.add(id); } else focus.clear();
+  saveFocus();
+  renderPicker(); loadWishlist(); loadBoosters();
+  if (!id) { openPicker(false); pickBtn.focus(); }
+}
 
 // ---- wildcard helper ----------------------------------------------------------------
 function query() {
@@ -992,16 +1015,19 @@ function query() {
   p.set("precons", $("precons").checked ? "1" : "0");
   const shown = RARITIES.filter(r => !hiddenRarities.has(r));
   if (shown.length < 4) p.set("rarity", shown.join(",") || "none");
-  if (focus) p.set("deck", focus);
+  if (focusOn().length) p.set("focus", focusOn().map(d => d.id).join(","));
   const notSold = [...notSoldSets()];  // craft-only: in none of the packs on sale
   if (notSold.length) p.set("notsold", notSold.join(","));
   if ($("craft-only").checked) p.set("craftonly", "1");
   return p;
 }
 
+let wishAsk = 0, boostAsk = 0;  // decks ticked quickly: only the last answer is shown
 async function loadWishlist() {
+  const ask = ++wishAsk;
   const res = await fetch("/api/wishlist?" + query());
   const data = await res.json();
+  if (ask !== wishAsk) return;
   const body = $("wish-body"); body.replaceChildren();
   if (!res.ok) { body.append(el("tr", {}, el("td", { colspan: "5", text: data.error }))); return; }
   const wc = $("wc"); wc.replaceChildren();
@@ -1037,6 +1063,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem("cardwright." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { localStorage.setItem("cardwright." + k, JSON.stringify(v)); },
 };
+focus = new Set(store.get("focus", []));
 let boostData = null;
 const expanded = new Set();
 const RARITY_UP = ["common", "uncommon", "rare", "mythic"];
@@ -1187,10 +1214,11 @@ const excludedSets = () => new Set(store.get("excluded", []));
 const notSoldSets = () => new Set(store.get("notsold", []));
 
 async function loadBoosters() {
+  const ask = ++boostAsk;
   const p = new URLSearchParams();
   p.set("formats", [...selectedFormats()].join(","));
   p.set("precons", $("precons").checked ? "1" : "0");
-  if (focus) p.set("deck", focus);
+  if (focusOn().length) p.set("focus", focusOn().map(d => d.id).join(","));
   const off = [...excludedSets(), ...notSoldSets()];
   if (off.length) p.set("off", off.join(","));
   p.set("mode", mode());
@@ -1201,6 +1229,7 @@ async function loadBoosters() {
   for (const k of ["new", "decks", "odds"]) if (k in w) p.set(k, w[k]);
   const res = await fetch("/api/boosters?" + p);
   const data = await res.json();
+  if (ask !== boostAsk) return;
   if (!res.ok) { $("boost-body").replaceChildren(el("tr", {}, el("td", { colspan: "11", text: data.error }))); return; }
   boostData = data;
   renderWeights(data);
@@ -1697,7 +1726,7 @@ async function calibDone() {
   const ranked = async (w) => {
     const p = new URLSearchParams({ formats: [...selectedFormats()].join(","), precons: $("precons").checked ? "1" : "0", mode: "weighted",
       weights: RARITY_UP.map(r => `${r}:${w[r]}`).join(","), exclusive: w.exclusive, new: w.new, decks: w.decks, odds: w.odds });
-    if (focus) p.set("deck", focus);
+    if (focusOn().length) p.set("focus", focusOn().map(d => d.id).join(","));
     const off = [...excludedSets(), ...notSoldSets()]; if (off.length) p.set("off", off.join(","));
     return (await (await fetch("/api/boosters?" + p)).json()).sets.filter(s => s.enabled);
   };
@@ -3089,10 +3118,10 @@ pickList.addEventListener("keydown", (e) => {
   const items = [...pickList.querySelectorAll("li")]; const i = items.indexOf(pickList.querySelector("li.active"));
   if (e.key === "ArrowDown") { setActive(items[Math.min(i + 1, items.length - 1)]); e.preventDefault(); }
   else if (e.key === "ArrowUp") { setActive(items[Math.max(i - 1, 0)]); e.preventDefault(); }
-  else if (e.key === "Enter") { if (i >= 0) choose(items[i].dataset.id); e.preventDefault(); }
+  else if (e.key === "Enter" || e.key === " ") { if (i >= 0) choose(items[i].dataset.id); e.preventDefault(); }
   else if (e.key === "Escape") { openPicker(false); pickBtn.focus(); }
 });
-document.addEventListener("click", (e) => { if (!pick.contains(e.target)) openPicker(false); });
+document.addEventListener("click", (e) => { if (!e.composedPath().includes(pick)) openPicker(false); });  // a ticked row is redrawn: no longer inside
 
 $("scan").addEventListener("click", async (e) => {
   const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Scanning…";

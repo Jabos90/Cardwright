@@ -154,7 +154,7 @@ class SetScore:
 
 
 def rank(pools: dict[str, Pool], needs: list[DeckNeeds], owned: Counter[str], enabled: set[str],
-         focus_deck: str | None = None, weights: dict[Rarity, float] | None = None,
+         focus: set[str] | None = None, weights: dict[Rarity, float] | None = None,
          plain: bool = False, exclusive_factor: float = DEFAULT_EXCLUSIVE,
          new_bonus: float = DEFAULT_NEW_BONUS, odds: float = DEFAULT_ODDS, decks_bonus: float = DEFAULT_DECKS,
          rates: dict[str, float] | None = None) -> tuple[list[SetScore], list[str]]:
@@ -169,7 +169,7 @@ def rank(pools: dict[str, Pool], needs: list[DeckNeeds], owned: Counter[str], en
     other: set[str] = set()  # names other decks need (only differs with a focus)
     decks: Counter[str] = Counter()  # how many decks need each card, also those outside the focus
     for n in needs:
-        mine = focus_deck is None or n.deck.deck_id == focus_deck
+        mine = focus is None or n.deck.deck_id in focus
         (wanted if mine else other).update(n.missing)
         decks.update(set(n.missing))
 

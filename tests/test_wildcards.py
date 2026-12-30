@@ -40,8 +40,16 @@ def test_decks_share_copies(card_db):
 
 def test_focus_keeps_global_order(card_db):
     ns = [needs("a", {"Rest in Peace": 1, "Shock": 1}), needs("b", {"Rest in Peace": 1})]
-    focus = wishlist(ns, card_db, set(), {}, focus_deck="a")
+    focus = wishlist(ns, card_db, set(), {}, focus={"a"})
     assert [i.name for i in focus] == ["Rest in Peace", "Shock"]
+
+
+def test_focus_on_several_decks(card_db):
+    """The cards any of them misses, still in the order of every deck, the highest count once."""
+    ns = [needs("a", {"Shock": 2}), needs("b", {"Shock": 3}), needs("c", {"Rest in Peace": 1}),
+          needs("d", {"Rest in Peace": 1}), needs("e", {"Rest in Peace": 1, "Llanowar Elves": 1})]
+    focus = wishlist(ns, card_db, set(), {}, focus={"a", "b", "c"})
+    assert [(i.name, i.copies, i.deck_count) for i in focus] == [("Rest in Peace", 1, 3), ("Shock", 3, 2)]
 
 
 def test_craft_only_filter(card_db):

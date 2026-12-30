@@ -55,7 +55,7 @@ def test_focus_ranks_only_that_deck(pools):
     neo = next(n for n, r in pools["NEO"].cards.items() if r == Rarity.MYTHIC)
     trk = next(n for n, r in pools["TRK"].cards.items() if r == Rarity.MYTHIC and n not in pools["NEO"].cards)
     needs = [DeckNeeds(a, {neo: 1}), DeckNeeds(b, {trk: 1})]
-    scores, _ = rank(pools, needs, Counter(), set(pools), focus_deck="b")
+    scores, _ = rank(pools, needs, Counter(), set(pools), focus={"b"})
     by = {s.code: s for s in scores}
     assert by["TRK"].needed == 1 and by["NEO"].needed == 0 and by["NEO"].others == 1
 
@@ -65,8 +65,8 @@ def test_a_focused_card_keeps_its_worth_for_every_deck(pools):
     neo = next(n for n, r in pools["NEO"].cards.items() if r == Rarity.MYTHIC)
     needs = [DeckNeeds(a, {neo: 1}), DeckNeeds(b, {neo: 1})]
     score = lambda ns, **kw: next(s.score for s in rank(pools, ns, Counter(), set(pools), decks_bonus=0.5, **kw)[0] if s.code == "NEO")
-    assert score(needs, focus_deck="a") == pytest.approx(score(needs))
-    assert score(needs, focus_deck="a") == pytest.approx(1.5 * score(needs[:1], focus_deck="a"))
+    assert score(needs, focus={"a"}) == pytest.approx(score(needs))
+    assert score(needs, focus={"a"}) == pytest.approx(1.5 * score(needs[:1], focus={"a"}))
 
 
 def test_omenpaths_counts_as_spider_man(card_db, pools):
