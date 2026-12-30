@@ -80,3 +80,43 @@ def test_less_gold_than_the_win_gives_names_nothing():
     e = {"at": "2026-12-20T12:10:05+00:00", "title": "Currency changed", "cards": [], "gold": 50, "duplicates": {}}
     assert dailywins.annotate_gold(e, _gold_win_found(), None, {2: 100}) is None
     assert e["title"] == "Currency changed" and e["gold"] == 50
+
+
+AWAY = {"2026-12-19T12:00:00+00:00": [9, RESET], "2026-12-19T14:00:00+00:00": [15, RESET]}  # six wins on a phone
+
+
+def several(parts, points=AWAY):
+    found = dailywins.wins(points)
+    dailywins.annotate_several(parts, found, dailywins.spans(points), None, dailywins.CARD_WINS, {10: 50, 12: 25, 14: 25})
+    return found
+
+
+def test_wins_played_elsewhere_name_their_cards_and_take_their_gold():
+    pack = {"at": "2026-12-19T14:00:02+00:00", "title": "Opened 1 pack", "opened": [{}], "gold": -800}
+    e = card_entry("2026-12-19T14:00:02+00:00", n=3)
+    assert several([pack, e]) == []
+    assert e["title"] == "Daily wins 10\u201315" and e["gold"] == 100 and pack["gold"] == -900
+
+
+def test_cards_the_wins_before_a_scan_gave():
+    won = lambda at, since=None: dailywins.cards_won(dailywins.wins(AWAY), dailywins.spans(AWAY), at, since, dailywins.CARD_WINS)
+    assert won("2026-12-19T14:00:02+00:00") == 3  # 11, 13 and 15
+    assert won("2026-12-19T14:30:00+00:00") == won("2026-12-19T14:00:02+00:00", "2026-12-19T14:00:01+00:00") == 0
+
+
+def test_wins_played_elsewhere_with_other_cards_name_nothing():
+    for n in (1, 2, 4):  # one missing (a copy past four) or one from something else
+        e = card_entry("2026-12-19T14:00:02+00:00", n=n)
+        found = several([e])
+        dailywins.annotate(e, found, None)
+        assert e["title"].startswith("Received ") and "daily_win" not in e
+    vault = {**card_entry("2026-12-19T14:00:02+00:00", n=3), "vault": 0.3}
+    several([vault])
+    assert vault["title"] == "Received 3 cards"
+
+
+def test_two_wins_with_one_card_among_them_are_named_as_before():
+    points = {"2026-12-19T12:00:00+00:00": [9, RESET], "2026-12-19T14:00:00+00:00": [11, RESET]}
+    e = card_entry("2026-12-19T14:00:02+00:00")
+    dailywins.annotate(e, several([e], points), None)
+    assert e["title"] == "Daily win 11"

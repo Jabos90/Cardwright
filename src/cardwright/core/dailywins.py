@@ -32,6 +32,58 @@ def wins(points: dict[str, list]) -> list[tuple[datetime, int]]:
     return out
 
 
+def spans(points: dict[str, list]) -> dict[datetime, int]:
+    """The wins one status reported at once: {time: the first of them}, for wins()'s times. More than
+    one means they were played where Cardwright saw nothing, on a phone say."""
+    out, last = {}, {}
+    for at in sorted(points, key=_t):
+        n, reset = points[at]
+        if last.get(reset) is not None and n > last[reset]:
+            out[_t(at)] = last[reset] + 1
+        last[reset] = n
+    return out
+
+
+def cards_won(found: list[tuple[datetime, int]], first_of: dict[datetime, int], at: str, since: str | None,
+              card_wins: frozenset[int] | set[int]) -> int:
+    """How many cards the wins last reported before a scan gave."""
+    t1, after = _t(at), _t(since) if since else None
+    hits = [(t, n) for t, n in found if t <= t1 <= t + WITHIN and (after is None or t > after)]
+    if not hits:
+        return 0
+    t, n = hits[-1]
+    return sum(w in card_wins for w in range(first_of.get(t, n), n + 1))
+
+
+def annotate_several(parts: list[dict], found: list[tuple[datetime, int]], first_of: dict[datetime, int], since: str | None,
+                     card_wins: frozenset[int] | set[int], gold_of: dict[int, int]) -> None:
+    """Several wins reported at once ("Daily wins 10-15"): `parts`, the entries of one scan, name
+    the received cards after them when they are exactly as many as those wins give, with nothing
+    else in the entry. The wins' gold moves to it. Otherwise nothing is named: the wins are taken
+    out of `found`, so a card is not said to be the last win's."""
+    at, after = _t(parts[0]["at"]), _t(since) if since else None
+    hits = [i for i, (t, n) in enumerate(found) if t <= at <= t + WITHIN and (after is None or t > after)]
+    if not hits:
+        return
+    t, n = found[hits[-1]]
+    first = first_of.get(t, n)
+    won = range(first, n + 1)
+    cards = sum(w in card_wins for w in won)
+    if first == n or cards < 2:
+        return  # one win, or one card among them: named as usual
+    found.pop(hits[-1])
+    for e in parts:
+        if not is_plain(e.get("title")) or any(e.get(k) for k in ("opened", "packs", "wildcards", "vault", "duplicates")):
+            continue
+        if any(c["delta"] < 0 for c in e.get("cards", [])) or sum(c["delta"] for c in e.get("cards", [])) != cards:
+            continue
+        e["daily_win"], e["title"] = n, f"Daily wins {first}\u2013{n}"
+        gold = sum(gold_of.get(w, 0) for w in won)
+        if e is not parts[0]:  # split() leaves the scan's gold with its first part
+            parts[0]["gold"], e["gold"] = parts[0].get("gold", 0) - gold, e.get("gold", 0) + gold
+        return
+
+
 def annotate(entry: dict, found: list[tuple[datetime, int]], since: str | None,
              card_wins: frozenset[int] | set[int] = CARD_WINS) -> None:
     """Name a plain entry of received cards after the daily win reported last before it, since the

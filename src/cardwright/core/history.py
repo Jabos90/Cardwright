@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from itertools import combinations_with_replacement
 
 from ..carddb import CardDB
 from . import wctrack
@@ -52,8 +53,9 @@ def track_of(prev: MemorySnapshot, cur: MemorySnapshot) -> dict:
     return {"track": [a, b]} if a is not None and b is not None else {}
 
 
-def change(rec: dict, card_db: CardDB, collations: dict[str, str]) -> dict:
-    """One History entry from a change record: cards, wildcards, packs and currencies, plus a title."""
+def change(rec: dict, card_db: CardDB, collations: dict[str, str], won: int = 0) -> dict:
+    """One History entry from a change record: cards, wildcards, packs and currencies, plus a title.
+    `won`: how many cards daily wins gave meanwhile (see unseen_packs)."""
     cards = []
     for gs, (before, after) in sorted(rec["counts"].items(), key=lambda x: int(x[0])):
         g, d = int(gs), after - before
@@ -75,12 +77,16 @@ def change(rec: dict, card_db: CardDB, collations: dict[str, str]) -> dict:
         packs.append({"collation_id": None if cid == "None" else int(cid), "set": collations.get(cid), "delta": a - b})
     gold, gems = rec["gold"][1] - rec["gold"][0], rec["gems"][1] - rec["gems"][0]
 
+    unseen, cards, spared = unseen_packs(rec, cards, packs, wildcards, card_db, won)
+    packs += unseen
+
     # wildcards from the wildcard track are not in any pack: counted from the packs opened
     track = wctrack.rewards(*rec.get("track", (None, None)), -sum(p["delta"] for p in packs if p["delta"] < 0))
     track = {r: min(n, wildcards.get(r, 0)) for r, n in (track or {}).items() if wildcards.get(r, 0) > 0}
     in_packs = {r: n - track.get(r, 0) for r, n in wildcards.items()}
     opened_packs, other = reconstruct_packs(cards, packs, in_packs, card_db,
                                             vault=round(rec["vault"][1] - rec["vault"][0], 2))
+    cards, other = cards + spared, other + spared
     # wildcards found in packs stay in the tags too (the tags add up every wildcard gained)
     gained = sum(c["delta"] for c in cards if c["delta"] > 0)
     titles = []
@@ -122,6 +128,96 @@ def change(rec: dict, card_db: CardDB, collations: dict[str, str]) -> dict:
         "duplicates": duplicates,  # rarity -> copies past four that only show as vault progress
         "vault_total": round(rec["vault"][1], 2),  # the vault after this change (tooltip)
     }
+
+
+def unseen_packs(rec: dict, cards: list[dict], packs: list[dict], wildcards: dict, card_db: CardDB,
+                 won: int = 0) -> tuple[list[dict], list[dict], list[dict]]:
+    """Packs bought and opened between two scans, on a phone say: no scan ever counted them, but
+    each moved the wildcard track by one. Their sets, as pack changes, only when exactly one
+    choice of sets explains everything: every slot of every pack filled by a card of its set, a
+    wildcard or a copy past four, and those copies the whole of the vault's growth. Otherwise
+    (several choices, crafts or gems in between, a slot that does not add up) none.
+
+    A daily win can give a card of a pack's set too: up to `won` cards more than the packs have
+    room for are the wins'. Which of them came from the pack isn't known; either will do (user).
+    Returns (the packs, the cards without those, those)."""
+    nothing = ([], cards, [])
+    before, after = rec.get("track", (None, None))
+    if before is None or after is None or any(c["delta"] < 0 for c in cards) or any(d < 0 for d in wildcards.values()):
+        return nothing
+    if rec["gems"][1] > rec["gems"][0]:  # a rare past four gives gems: a slot no one can see
+        return nothing
+    opened = [p for p in packs if p["delta"] < 0]
+    moved = (after - before) % wctrack.CYCLE
+    unseen = moved + sum(p["delta"] for p in opened)
+    if unseen <= 0 or any(p["set"] is None for p in opened):
+        return nothing
+    track = wctrack.rewards(before, after, moved) or {}
+    in_packs = {r: wildcards.get(r, 0) - track.get(r, 0) for r in {*wildcards, *track}}
+    if any(n < 0 for n in in_packs.values()):  # a wildcard the track gave is gone: something was crafted
+        return nothing
+    vault = round(rec["vault"][1] - rec["vault"][0], 2)
+
+    from .boosters import pack_set  # here to keep the import graph flat
+    codes = {pack_set(card_db.by_id[c["grp_id"]]) for c in cards if c["grp_id"] in card_db.by_id} - {None}
+    # "": a pack none of whose cards show. It could be of any set, so if it fits, nothing is certain
+    choices = list(combinations_with_replacement(sorted(codes | {GOLDEN, ""}), unseen)) if unseen <= 5 else []
+    fits = []
+    for sets in choices:
+        found = [{"collation_id": None, "set": s, "delta": -n} for s, n in sorted(Counter(sets).items())]
+        room = Counter({p["set"]: -p["delta"] for p in opened}) + Counter(sets)
+        kept, spared = _spare(cards, room, card_db)
+        if sum(c["delta"] for c in spared) > won:
+            continue
+        boxes, other = reconstruct_packs(kept, [{**p, "set": p["set"] or "?"} for p in packs + found], in_packs, card_db, vault=vault)
+        if _explained(boxes, other, in_packs, vault):
+            fits.append((found, kept, spared))
+    if len(fits) != 1 or any(p["set"] == "" for p in fits[0][0]):
+        return nothing
+    return fits[0]
+
+
+def _spare(cards: list[dict], room: Counter, card_db: CardDB) -> tuple[list[dict], list[dict]]:
+    """(cards, the copies past what `room`, packs per set, can hold of their rarity)."""
+    from .boosters import pack_set  # here to keep the import graph flat
+    left = {(s, r): n * size for s, n in room.items() if s not in (GOLDEN, "") for r, size in PACK_SLOTS.items()}
+    kept, spared = [], []
+    for c in cards:
+        card = card_db.by_id.get(c["grp_id"])
+        key = (pack_set(card) if card else None, _slot(c["rarity"]))
+        n = min(c["delta"], left.get(key, c["delta"]))
+        if key in left:
+            left[key] -= n
+        if n == c["delta"]:
+            kept.append(c)
+            continue
+        if n:  # copies of one card in both: the pack's come first
+            owned = c["owned"] - (c["delta"] - n)
+            kept.append({**c, "delta": n, "owned": owned})
+        spared.append({**c, "delta": c["delta"] - n, "new": c["new"] and not n})
+    return kept, spared
+
+
+def _explained(boxes: list[dict], other: list[dict], wildcards: dict, vault: float) -> bool:
+    """Whether these packs hold exactly what packs hold, with nothing left to doubt."""
+    golden = [b for b in boxes if b["set"] == GOLDEN]
+    if golden and (len(golden) != len(boxes) or any(len(b["cards"]) != GOLDEN_CARDS for b in golden)
+                   or any(_slot(c["rarity"]) == "rare" for c in other)):
+        return False  # beside other packs, which rares were the Golden Pack's isn't known
+    used: Counter[str] = Counter()
+    hidden = 0.0
+    for b in boxes:
+        used.update(b["wildcards"])
+        hidden += sum(VAULT_STEP.get(r, 0) * n for r, n in b["hidden"].items())
+        if b["set"] == GOLDEN:
+            continue
+        slots = Counter(_slot(c["rarity"]) for c in b["cards"])
+        for r, n in b["wildcards"].items():
+            slots[_slot(r)] += n
+        slots.update({r: n for r, n in b["hidden"].items() if r != "rare"})
+        if slots != Counter(PACK_SLOTS):
+            return False
+    return abs(hidden - vault) < 0.05 and used == Counter({r: n for r, n in wildcards.items() if n})
 
 
 def learn_collations(rec: dict, card_db: CardDB, collations: dict[str, str]) -> dict[str, str]:

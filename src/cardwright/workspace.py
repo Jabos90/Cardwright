@@ -870,6 +870,7 @@ class Workspace:
         draft_runs, drafted = sorted(db.get("draft_runs", {}).values(), key=lambda r: r.get("completed_at") or ""), {}
         claims, placed = sorted(db.get("event_claims", {}).values(), key=lambda c: c["at"] or ""), {}
         wins_at = dailywins.wins(db.get("daily_points", {}))
+        first_win = dailywins.spans(db.get("daily_points", {}))
         card_wins, gold_of = dailywins.CARD_WINS, {}
         p = self.log.periodic if self.log else None
         if p and p.daily_rewards:  # the log's own words for each win's reward
@@ -886,9 +887,13 @@ class Workspace:
                 entries.append({"id": sid, "at": taken_at, "trigger": trigger, "baseline": True,
                                 "title": "Initial Scan", "unique": rec["unique"], "copies": rec["copies"]})
                 continue
-            whole = {"id": sid, "at": taken_at, "since": after, "trigger": trigger, "visit": rec.get("visit"), **change(rec, self.card_db, collations)}
             since = entries[-1]["at"] if entries else None
-            for entry in split(whole):  # one entry per thing the scan holds
+            won = dailywins.cards_won(wins_at, first_win, taken_at, since, card_wins)
+            whole = {"id": sid, "at": taken_at, "since": after, "trigger": trigger, "visit": rec.get("visit"),
+                     **change(rec, self.card_db, collations, won)}
+            parts = split(whole)  # one entry per thing the scan holds
+            dailywins.annotate_several(parts, wins_at, first_win, since, card_wins, gold_of)
+            for entry in parts:
                 more = [jumpin.annotate(entry, runs, used, self.card_db, self.labels)]
                 more.append(drafts.annotate(entry, draft_runs, drafted, placed, self.card_db, self.labels))
                 more += events.annotate(entry, claims, placed, self.card_db, self.labels)

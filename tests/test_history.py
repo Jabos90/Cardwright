@@ -659,3 +659,68 @@ def test_a_pack_kind_at_zero_is_no_change():
         return MemorySnapshot(datetime.now(timezone.utc), None, {1: 1}, {}, 0, 0, 0.0, boosters, 0, 0, [])
     assert fingerprint(scan([{"collation_id": 100040, "count": 0}])) == fingerprint(scan([]))
     assert fingerprint(scan([{"collation_id": 100040, "count": 1}])) != fingerprint(scan([]))
+
+
+def away(card_db, snap, cards, packs=1, start=6, **after):
+    """The change between two scans with packs bought and opened elsewhere: `cards` are
+    (set, rarity, how many), picked from cards not owned."""
+    from cardwright.core.boosters import pack_set
+    counts = dict(snap.counts)
+    for code, rarity, n in cards:
+        free = [c.grp_id for c in card_db.by_id.values()
+                if pack_set(c) == code and int(c.rarity) == rarity and not counts.get(c.grp_id)]
+        assert len(free) >= n
+        counts.update({g: 1 for g in free[:n]})
+    vault, won = after.pop("vault", 0), after.pop("won", 0)
+    b = replace(snap, wc_track_position=start)
+    a = replace(snap, counts=counts, wc_track_position=start + packs, vault_progress=snap.vault_progress + vault, **after)
+    return change(record(b, a, card_db), card_db, {"100055": "EOE"}, won)
+
+
+EOE_PACK = [("EOE", 4, 1), ("EOE", 3, 2), ("EOE", 2, 2)]  # and three commons past four: 0.3% vault
+
+
+def test_a_pack_opened_elsewhere_is_told_from_its_cards(card_db, snap):
+    from cardwright.core.history import split
+    e = away(card_db, snap, EOE_PACK + [("DSK", 4, 1), ("DSK", 3, 1)], vault=0.3)
+    opened, rest = split(e)
+    assert opened["title"] == "Opened 1 pack" and [b["set"] for b in opened["opened"]] == ["EOE"]
+    assert opened["opened"][0]["hidden"] == {"common": 3} and len(opened["opened"][0]["cards"]) == 5
+    assert rest["title"] == "Received 2 cards" and {c["set"] for c in rest["cards"]} == {"DSK"}
+
+
+def test_two_packs_opened_elsewhere(card_db, snap):
+    e = away(card_db, snap, EOE_PACK + [("DSK", 4, 1), ("DSK", 3, 2), ("DSK", 2, 5)], packs=2, start=5, vault=0.3)
+    assert sorted(b["set"] for b in e["opened"]) == ["DSK", "EOE"] and not e["cards"]
+
+
+@pytest.mark.parametrize("cards, more", [
+    (EOE_PACK, {}),  # empty slots the vault does not explain
+    (EOE_PACK, {"vault": 0.6}),  # more vault than the pack's: one of its cards may be another reward
+    (EOE_PACK + [("EOE", 4, 1)], {"vault": 0.3}),  # two rares of the set, and no win gave one
+    (EOE_PACK + [("EOE", 4, 2)], {"vault": 0.3, "won": 1}),  # more than the wins gave
+    ([("DSK", 4, 1), ("DSK", 3, 2), ("DSK", 2, 2)] + EOE_PACK, {"vault": 0.3}),  # either set fits
+    (EOE_PACK[1:], {"vault": 0.3}),  # no rare: a fifth copy, which leaves no trace
+    (EOE_PACK, {"vault": 0.3, "packs": 0}),  # the track did not move: no pack
+])
+def test_a_pack_opened_elsewhere_is_never_guessed(card_db, snap, cards, more):
+    e = away(card_db, snap, cards, **more)
+    assert e["opened"] == [] and e["title"].startswith("Received ")
+
+
+def test_a_win_card_of_the_packs_set_goes_to_the_win(card_db, snap):
+    from cardwright.core.history import split
+    cards = EOE_PACK + [("EOE", 5, 1), ("DSK", 3, 1)]
+    opened, rest = split(away(card_db, snap, cards, vault=0.3, won=2))
+    assert [c["rarity"] for c in opened["opened"][0]["cards"]].count("mythic") == 1  # one rare or mythic
+    assert rest["title"] == "Received 2 cards" and {c["set"] for c in rest["cards"]} == {"EOE", "DSK"}
+
+
+def test_crafts_or_gems_in_between_leave_the_pack_unnamed(card_db, snap):
+    spent = {**snap.wildcards, "rare": snap.wildcards["rare"] - 1}
+    assert not away(card_db, snap, EOE_PACK, vault=0.3, wildcards=spent)["opened"]
+    assert not away(card_db, snap, EOE_PACK, vault=0.3, gems=snap.gems + 20)["opened"]
+    # the track gave an uncommon wildcard at 8, and it is not there: it was used
+    assert not away(card_db, snap, EOE_PACK, vault=0.3, start=7)["opened"]
+    got = {**snap.wildcards, "uncommon": snap.wildcards["uncommon"] + 1}
+    assert away(card_db, snap, EOE_PACK, vault=0.3, start=7, wildcards=got)["track"] == {"uncommon": 1}
