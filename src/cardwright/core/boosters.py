@@ -167,12 +167,11 @@ def rank(pools: dict[str, Pool], needs: list[DeckNeeds], owned: Counter[str], en
     weights = weights or DEFAULT_WEIGHTS
     wanted: set[str] = set()  # names the ranking is for
     other: set[str] = set()  # names other decks need (only differs with a focus)
-    decks: Counter[str] = Counter()  # how many of the ranked decks need each card
+    decks: Counter[str] = Counter()  # how many decks need each card, also those outside the focus
     for n in needs:
         mine = focus_deck is None or n.deck.deck_id == focus_deck
         (wanted if mine else other).update(n.missing)
-        if mine:
-            decks.update(set(n.missing))
+        decks.update(set(n.missing))
 
     needs_in = {code: {r: sorted(nm for nm, rr in pool.cards.items() if rr == r and nm in wanted)
                        for r in PACK_RARITIES} for code, pool in pools.items()}

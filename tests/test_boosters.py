@@ -60,6 +60,15 @@ def test_focus_ranks_only_that_deck(pools):
     assert by["TRK"].needed == 1 and by["NEO"].needed == 0 and by["NEO"].others == 1
 
 
+def test_a_focused_card_keeps_its_worth_for_every_deck(pools):
+    a, b = Deck("a", "a", "", {}, {}, 0), Deck("b", "b", "", {}, {}, 0)
+    neo = next(n for n, r in pools["NEO"].cards.items() if r == Rarity.MYTHIC)
+    needs = [DeckNeeds(a, {neo: 1}), DeckNeeds(b, {neo: 1})]
+    score = lambda ns, **kw: next(s.score for s in rank(pools, ns, Counter(), set(pools), decks_bonus=0.5, **kw)[0] if s.code == "NEO")
+    assert score(needs, focus_deck="a") == pytest.approx(score(needs))
+    assert score(needs, focus_deck="a") == pytest.approx(1.5 * score(needs[:1], focus_deck="a"))
+
+
 def test_omenpaths_counts_as_spider_man(card_db, pools):
     alt = next(g for g in card_db.alt_to_base if card_db.by_id[g].set_code == "OM1"
                and card_db.canonical_name(g) != card_db.name_of(g))
