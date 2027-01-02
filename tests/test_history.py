@@ -629,19 +629,22 @@ def test_crafts_of_one_visit_are_one_entry():
     out = workspace._merge_crafts([craft(1, "A", "v1"), craft(2, "B", "v1"), craft(3, "C", "v2"), craft(4, "D", None)])
     assert [e["title"] for e in out] == ["Crafted 2 cards", "Crafted 1 card", "Crafted 1 card"]
     assert out[0]["wildcards"] == {"rare": -2} and [c["src"]["id"] for c in out[0]["cards"]] == [1, 2]
+    assert [m["at"][14:16] for m in out[0]["merged"]] == ["21", "22"] and "merged" not in out[1]
 
 
 def test_packs_opened_right_away_are_one_entry():
     def got(verb, gold, **sets):
         n = sum(sets.values())
-        return {"title": f"{verb} {n} pack{'s' if n != 1 else ''}", "gold": gold, "gems": 0,
+        return {"at": "2026-12-21T12:20:00+00:00", "title": f"{verb} {n} pack{'s' if n != 1 else ''}", "gold": gold, "gems": 0,
                 "packs": [{"set": s, "delta": d} for s, d in sets.items()]}
     def opened(*sets):
-        return {"title": f"Opened {len(sets)} pack{'s' if len(sets) != 1 else ''}", "gold": 0, "gems": 0,
+        return {"at": "2026-12-21T12:30:00+00:00", "title": f"Opened {len(sets)} pack{'s' if len(sets) != 1 else ''}", "gold": 0, "gems": 0,
                 "opened": [{"set": s, "cards": []} for s in sets]}
     titles = lambda *es: [e["title"] for e in workspace._merge_packs(list(es))]
     out = workspace._merge_packs([got("Bought", -2000, AAA=1, BBB=1), opened("BBB", "AAA")])
     assert [(e["title"], e["gold"], len(e["packs"]), len(e["opened"])) for e in out] == [("Opened 2 packs", -2000, 2, 2)]
+    assert out[0]["merged"] == [{"at": "2026-12-21T12:20:00+00:00", "title": "Bought 2 packs"},
+                                {"at": "2026-12-21T12:30:00+00:00", "title": "Opened 2 packs"}]
     assert titles(got("Gained", 0, AAA=1), opened("AAA")) == ["Opened 1 pack"]
     for es in ([got("Gained", 0, AAA=1), opened("BBB")],  # another pack
                [got("Gained", 0, AAA=1), opened("AAA", "AAA")],  # more than were got

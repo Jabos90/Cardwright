@@ -8,7 +8,7 @@ from bisect import bisect_right
 from collections import Counter
 from datetime import datetime, timedelta
 
-from .history import is_plain, own_entry
+from .history import is_plain, merged, own_entry
 
 # The wins whose reward holds a card (Arena's daily track; the log's own descriptions, when it has
 # them, take precedence): a card that comes with any other win came from something else, such as a
@@ -142,7 +142,7 @@ def merge(entries: list[dict], points: dict[str, list], card_wins: frozenset[int
             first, then = last.get("first_win", last["daily_win"]), e.get("first_win", e["daily_win"])
             if last["daily_win"] < then and not any(w in card_wins for w in range(last["daily_win"] + 1, then)):
                 both = {k: dict(Counter(last.get(k) or {}) + Counter(e.get(k) or {})) for k in ("wildcards", "duplicates")}
-                out[-1] = {**e, **both, "cards": cards(last) + cards(e), "first_win": first,
+                out[-1] = {**e, **both, "cards": cards(last) + cards(e), "first_win": first, "merged": merged(last, e),
                            "gold": last.get("gold", 0) + e.get("gold", 0), "gems": last.get("gems", 0) + e.get("gems", 0),
                            "vault": round(last.get("vault", 0) + e.get("vault", 0), 2),
                            "title": f"Daily wins {first}\u2013{e['daily_win']}"}

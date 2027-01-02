@@ -28,7 +28,7 @@ from .core import cosmetics, dailywins, drafts, events, jumpin, wctrack
 from .core import precons as precon_decks
 from .redact import clean as redact
 from .core.collations import FIXED as FIXED_COLLATIONS, GOLDEN, KNOWN as KNOWN_COLLATIONS
-from .core.history import baseline, change, learn_collations, record, split, track_of
+from .core.history import baseline, change, learn_collations, merged, record, split, track_of
 
 BAN_FORMAT = "HistoricBrawl"  # Arena's Brawl (the user's format); its ban list marks cards on EDHREC
 COMMANDER_BAN_FORMAT = "HistoricBrawlRanked"  # Ranked Brawl: cards that may not be the commander
@@ -169,7 +169,7 @@ def _merge_crafts(entries: list[dict]) -> list[dict]:
             out[-1] = {**e, "cards": cards, "wildcards": {r: k for r, k in wc.items() if k},
                        "gold": last.get("gold", 0) + e.get("gold", 0), "gems": last.get("gems", 0) + e.get("gems", 0),
                        "vault": round(last.get("vault", 0) + e.get("vault", 0), 2),
-                       "title": f"Crafted {n} card{'s' if n != 1 else ''}"}
+                       "title": f"Crafted {n} card{'s' if n != 1 else ''}", "merged": merged(last, e)}
         else:
             out.append(e)
     return out
@@ -194,7 +194,7 @@ def _merge_packs(entries: list[dict]) -> list[dict]:
             if all(sets) and got(out[-1]) == sets:  # an unknown set proves nothing
                 last = out.pop()
                 e = {**e, "packs": last["packs"], "gold": last.get("gold", 0) + e.get("gold", 0),
-                     "gems": last.get("gems", 0) + e.get("gems", 0)}
+                     "gems": last.get("gems", 0) + e.get("gems", 0), "merged": merged(last, e)}
         out.append(e)
     return out
 

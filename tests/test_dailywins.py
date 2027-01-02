@@ -131,6 +131,7 @@ def test_wins_next_to_each_other_are_one_entry():
     out = merged(win(5), win(7, **past_four), win(9), win(11, **past_four), win(15, **away))
     assert [e["title"] for e in out] == ["Daily wins 5\u201315"] and out[0]["at"].endswith("12:15:00+00:00")
     assert [c["src"]["id"] for c in out[0]["cards"]] == [5, 9, 15]
+    assert [m["title"] for m in out[0]["merged"]] == ["Daily win 5", "Daily win 7", "Daily win 9", "Daily win 11", "Daily wins 12\u201315"]
     assert out[0]["duplicates"] == {"uncommon": 2} and out[0]["vault"] == 0.6
     other = {"at": "2026-12-19T12:06:00+00:00", "title": "Opened 1 pack", "opened": [{}]}
     for es in ([win(5), other, win(7)],  # something in between
