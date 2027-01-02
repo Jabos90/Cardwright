@@ -7,6 +7,7 @@ what the log or an opening says still wins.
 """
 
 KNOWN: dict[str, str] = {
+    "100005": "XLN",  # learned from an opening, 2027-01-02
     "100007": "DAR",
     "100009": "GRN",  # learned from an opening, 2026-12-20
     "100027": "NEO",

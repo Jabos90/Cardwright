@@ -2083,9 +2083,10 @@ setInterval(tickWins, 1000);
 const signed = (n) => (n > 0 ? "+" : "") + (Number.isInteger(n) ? n : n.toFixed(1));
 
 // History comes in pages: the newest HIST_PAGE entries, more as the end comes near. A reload
-// (a scan, a filter) asks for as many as are shown, so the place you scrolled to stays.
+// (a scan, a filter) asks for as many as are shown and draws only what changed: an entry drawn anew
+// has a guessed height until it is on screen, which would move the place you scrolled to.
 const HIST_PAGE = 100;
-const hist = { shown: 0, total: 0, day: null, gen: 0, busy: false, packetW: 0 };
+const hist = { shown: 0, total: 0, day: null, gen: 0, busy: false, packetW: 0, rows: [] };  // rows: { key, node }, as shown
 
 async function fetchHistory(offset, limit) {
   // gold "needed" marks follow the decks picked for the rankings
@@ -2098,12 +2099,33 @@ async function loadHistory() {
   const gen = ++hist.gen;
   const { res, data } = await fetchHistory(0, Math.max(HIST_PAGE, hist.shown));
   if (gen !== hist.gen) return;  // a newer load started meanwhile
-  const box = $("history"); box.replaceChildren();
-  box.style.removeProperty("--h-packet-w");  // measured anew
-  Object.assign(hist, { shown: 0, total: 0, day: null, busy: false, packetW: 0 });
-  if (!res.ok) { box.append(el("div", { class: "h-empty", text: data.error })); return; }
-  if (!data.entries.length) { box.append(el("div", { class: "h-empty", text: "Nothing recorded yet. Please start MTG Arena." })); return; }
-  addHistory(data);
+  const box = $("history");
+  Object.assign(hist, { shown: 0, total: 0, day: null, busy: false });
+  box.querySelectorAll(":scope > .h-empty").forEach(n => n.remove());
+  if (!res.ok || !data.entries.length) {
+    for (const r of hist.rows.splice(0)) r.node.remove();
+    box.append(el("div", { class: "h-empty", text: res.ok ? "Nothing recorded yet. Please start MTG Arena." : data.error }));
+    return;
+  }
+  const old = new Map();
+  for (const r of hist.rows) old.set(r.key, [...(old.get(r.key) || []), r]);
+  const rows = historyRows(data, (key) => old.get(key)?.shift());
+  const same = rows.length === hist.rows.length && rows.every((r, i) => r === hist.rows[i]);
+  if (same) return;
+  // your place: the first entry on screen that stays, unless the top of the list is in view
+  const kept = new Set(rows), edge = document.querySelector("header").getBoundingClientRect().bottom;
+  const at = hist.rows[0]?.node.getBoundingClientRect().top < edge
+    ? hist.rows.find(r => kept.has(r) && r.node.getBoundingClientRect().bottom > edge)?.node : null;
+  const top = at?.getBoundingClientRect().top;
+  for (const r of hist.rows) if (!kept.has(r)) r.node.remove();
+  let next = box.querySelector(":scope > .h-probe")?.nextSibling ?? box.firstChild;
+  for (const { node } of rows) {
+    if (node === next) next = next.nextSibling;
+    else box.insertBefore(node, next);
+  }
+  hist.rows = rows;
+  fitHistory(rows);
+  if (at) scrollBy(0, at.getBoundingClientRect().top - top);
 }
 
 async function moreHistory() {
@@ -2169,27 +2191,38 @@ document.addEventListener("mouseover", (ev) => {  // a list that would leave the
   if (over > 0) tip.style.left = -over + "px";
 });
 
-function addHistory(data) {
-  const box = $("history"), added = [];
-  const today = new Date().toDateString(), yesterday = new Date(Date.now() - 864e5).toDateString();
+// The day headings and entries of a page, as rows; `reuse(key)` gives one already drawn.
+function historyRows(data, reuse = () => null) {
+  const rows = [], today = new Date().toDateString(), yesterday = new Date(Date.now() - 864e5).toDateString();
+  const row = (key, draw) => rows.push(reuse(key) || { key, node: draw() });
   SET_NAMES = { ...SET_NAMES, ...data.set_names };
   for (const e of data.entries) {
     const at = new Date(e.at), d = at.toDateString();
     if (d !== hist.day) {
       hist.day = d;
-      box.append(el("div", { class: "h-day", text: d === today ? "Today" : d === yesterday ? "Yesterday" : at.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) }));
+      const text = d === today ? "Today" : d === yesterday ? "Yesterday" : at.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+      row("day " + text, () => el("div", { class: "h-day", text }));
     }
-    const node = historyEntry(e, data.set_names);
-    box.append(node); added.push(node);
+    row(JSON.stringify(e), () => historyEntry(e, data.set_names));
   }
   hist.shown += data.entries.length; hist.total = data.total;
+  return rows;
+}
+
+function addHistory(data) {
+  const rows = historyRows(data);
+  $("history").append(...rows.map(r => r.node));
+  hist.rows.push(...rows);
+  fitHistory(rows);
+}
+
+function fitHistory(rows) {
   fitHistoryCols();
   fitHistoryChips();
-  // Jump In! colour pips in one column, just after the longest packet name (measured on the new
-  // entries: the old ones are known)
-  const widest = (sel) => Math.max(0, ...added.flatMap(n => [...n.querySelectorAll(sel)]).map(t => t.getBoundingClientRect().width));
-  hist.packetW = Math.max(hist.packetW, Math.ceil(widest(".h-set .pn")));
-  box.style.setProperty("--h-packet-w", hist.packetW + "px");
+  // Jump In! colour pips in one column, just after the longest packet name (the others' are known)
+  const names = rows.flatMap(r => [...r.node.querySelectorAll(".h-set .pn")]);
+  hist.packetW = Math.max(hist.packetW, ...names.map(t => Math.ceil(t.getBoundingClientRect().width)));
+  $("history").style.setProperty("--h-packet-w", hist.packetW + "px");
 }
 
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
