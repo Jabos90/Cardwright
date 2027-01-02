@@ -120,3 +120,39 @@ def test_two_wins_with_one_card_among_them_are_named_as_before():
     e = card_entry("2026-12-19T14:00:02+00:00")
     dailywins.annotate(e, several([e], points), None)
     assert e["title"] == "Daily win 11"
+
+
+def test_wins_next_to_each_other_are_one_entry():
+    points = {"2026-12-19T12:00:00+00:00": [5, RESET], "2026-12-20T12:00:00+00:00": [5, "2026-12-21T09:00:00Z"]}
+    win = lambda n, day=19, **more: {**card_entry(f"2026-12-{day}T12:{n:02}:00+00:00", title=f"Daily win {n}"), "id": n, "daily_win": n, **more}
+    merged = lambda *es: dailywins.merge(list(es), points, dailywins.CARD_WINS)
+    past_four = {"cards": [], "duplicates": {"uncommon": 1}, "vault": 0.3}
+    away = {"first_win": 12, "title": "Daily wins 12\u201315"}
+    out = merged(win(5), win(7, **past_four), win(9), win(11, **past_four), win(15, **away))
+    assert [e["title"] for e in out] == ["Daily wins 5\u201315"] and out[0]["at"].endswith("12:15:00+00:00")
+    assert [c["src"]["id"] for c in out[0]["cards"]] == [5, 9, 15]
+    assert out[0]["duplicates"] == {"uncommon": 2} and out[0]["vault"] == 0.6
+    other = {"at": "2026-12-19T12:06:00+00:00", "title": "Opened 1 pack", "opened": [{}]}
+    for es in ([win(5), other, win(7)],  # something in between
+               [win(5), win(9)],  # win 7's card is in another entry
+               [win(5), win(7, day=20)],  # another day
+               [win(5)]):
+        assert merged(*es) == es
+
+
+def test_a_late_scan_counts_the_cards_against_the_wins():
+    """Cardwright was closed when the win came (2027-01-02): how late the scan is does not matter."""
+    points = {f"2026-12-19T{12 + n - 10}:00:00+00:00": [n, RESET] for n in range(10, 14)}  # 11 at 13:00, 13 at 15:00
+    before = "2026-12-19T12:30:00+00:00"
+    def name(at, n=1, gems=0, **more):
+        found, e = dailywins.wins(points), {**card_entry(at, n=n), **more}
+        dailywins.annotate_several([e], found, dailywins.spans(points), before, dailywins.CARD_WINS, {}, gems)
+        dailywins.annotate(e, found, before, dailywins.CARD_WINS, gems)
+        return e["title"]
+    assert name("2026-12-19T13:40:00+00:00") == "Daily win 11"
+    assert name("2026-12-19T14:40:00+00:00") == "Daily win 11"  # a gold win after it
+    assert name("2026-12-19T18:00:00+00:00", n=2) == "Daily wins 11\u201313"
+    assert name("2026-12-19T18:00:00+00:00") == "Received 1 card"  # one of the two wins' cards is missing
+    assert name("2026-12-19T13:40:00+00:00", n=2) == "Received 2 cards"  # one from something else
+    assert name("2026-12-19T13:40:00+00:00", gems=20) == "Received 1 card"  # a rare past four, maybe the win's
+    assert name("2026-12-19T13:40:00+00:00", vault=0.3) == "Received 1 card"  # a copy past four, maybe the win's

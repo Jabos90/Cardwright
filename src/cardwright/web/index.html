@@ -2195,7 +2195,7 @@ function historyEntry(e, setNames) {
         list.append(el("div", { class: `h-card hid name ${r}` }, el("span", { text: `${cap(r)} wildcard` })));
       for (const [r, n] of Object.entries(p.hidden)) for (let i = 0; i < n; i++)
         list.append(el("div", { class: `h-card hid name ${r}`,
-          title: r === "rare" ? "This pack's rare or mythic was not found among the new cards" : `A ${r} you already owned 4 of: it became vault progress` },
+          title: r === "rare" ? "This pack's rare or mythic was not found among the new cards" : `${r === "uncommon" ? "An" : "A"} ${r} you already owned 4 of: it became vault progress` },
           el("span", { text: r === "rare" ? "Rare not identified" : `${cap(r)} (+${VAULT_STEP[r].toFixed(1)}%)` })));
       rows.append(el("div", { class: "h-pack" }, set, list));
     }
@@ -2211,14 +2211,16 @@ function historyEntry(e, setNames) {
     }
     body.append(rows);
   }
-  if (Object.keys(e.duplicates || {}).length) {  // copies past four: vault progress, card unknown
-    const list = el("div", { class: "h-cards h-col h-prizes" });  // where a received card's line goes
-    for (const [r, n] of Object.entries(e.duplicates)) for (let i = 0; i < n; i++)
-      list.append(el("div", { class: `h-card hid name ${r}`,
-        title: `A ${r} you already owned 4 of: it became vault progress. Arena does not say which card it was.` },
-        el("span", { text: `${cap(r)} (+${VAULT_STEP[r].toFixed(1)}%)` })));
-    body.append(list);
-  }
+  const pastFour = [];  // copies past four: vault progress, card unknown
+  for (const [r, n] of Object.entries(e.duplicates || {})) for (let i = 0; i < n; i++)
+    pastFour.push(el("div", { class: `h-card hid name ${r}`,
+      title: `${r === "uncommon" ? "An" : "A"} ${r} you already owned 4 of: it became vault progress. Arena does not say which card it was.` },
+      el("span", { text: `${cap(r)} (+${VAULT_STEP[r].toFixed(1)}%)` })));
+  const severalWins = e.daily_win && (e.first_win ?? e.daily_win) < e.daily_win && !e.cosmetics?.length;
+  if (severalWins)  // all in one list, across the columns however few
+    body.append(el("div", { class: "h-cards h-col" }, ...(e.cards || []).map(alignedCard), ...pastFour));
+  else if (pastFour.length)  // where a received card's line goes
+    body.append(el("div", { class: "h-cards h-col h-prizes" }, ...pastFour));
   if (e.jump_in) body.append(jumpInRows(e.jump_in));
   if (e.event) {  // each prize on its own line in the first column; a row per kind, with its header
     const rows = el("div", { class: "h-packs" });
@@ -2236,7 +2238,7 @@ function historyEntry(e, setNames) {
     }
     body.append(rows);
   }
-  const things = [...(e.cards || []), ...(e.cosmetics || [])];
+  const things = severalWins ? [] : [...(e.cards || []), ...(e.cosmetics || [])];
   if (things.length) {
     if (e.opened?.length || e.jump_in || e.event) body.append(el("div", { class: "h-sub", text: e.jump_in ? "Also new, not from Jump In!" : e.event ? "Also new, not from this event" : "Also new, not from these packs" }));
     const kinds = new Map();

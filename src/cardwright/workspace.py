@@ -916,12 +916,12 @@ class Workspace:
             whole = {"id": sid, "at": taken_at, "since": after, "trigger": trigger, "visit": rec.get("visit"),
                      **change(rec, self.card_db, collations, won)}
             parts = split(whole)  # one entry per thing the scan holds
-            dailywins.annotate_several(parts, wins_at, first_win, since, card_wins, gold_of)
+            dailywins.annotate_several(parts, wins_at, first_win, since, card_wins, gold_of, whole["gems"])
             for entry in parts:
                 more = [jumpin.annotate(entry, runs, used, self.card_db, self.labels)]
                 more.append(drafts.annotate(entry, draft_runs, drafted, placed, self.card_db, self.labels))
                 more += events.annotate(entry, claims, placed, self.card_db, self.labels)
-                dailywins.annotate(entry, wins_at, since, card_wins)
+                dailywins.annotate(entry, wins_at, since, card_wins, whole["gems"])
                 more.append(dailywins.annotate_gold(entry, wins_at, since, gold_of))
                 entries.append(entry)
                 entries.extend(m for m in more if m)
@@ -936,7 +936,8 @@ class Workspace:
                 if c.get("cosmetic") and c.get("grp_id"):
                     c["owned"] = owned.get(c["name"], 0)
         # entries of only gold or gems (daily wins, quests): not worth a line; vault progress is always shown
-        entries = _merge_packs(_merge_crafts([e for e in entries if not e.get("drop") and not _currency_only(e)]))[::-1]
+        entries = [e for e in entries if not e.get("drop") and not _currency_only(e)]
+        entries = dailywins.merge(_merge_packs(_merge_crafts(entries)), db.get("daily_points", {}), card_wins)[::-1]
         total = len(entries)
         entries = entries[offset:None if limit is None else offset + limit]
         self._mark_needed(entries, formats, precons)

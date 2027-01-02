@@ -4,6 +4,8 @@ holds that win's reward. A card win's entry is named after it: "Daily win 7"."""
 
 from __future__ import annotations
 
+from bisect import bisect_right
+from collections import Counter
 from datetime import datetime, timedelta
 
 from .history import is_plain, own_entry
@@ -12,7 +14,7 @@ from .history import is_plain, own_entry
 # them, take precedence): a card that comes with any other win came from something else, such as a
 # mastery level the match finished.
 CARD_WINS = frozenset({5, 7, 9, 11, 13, 15})
-WITHIN = timedelta(minutes=5)  # the scan follows the status at once; a little room for a slow scan
+WITHIN = timedelta(minutes=5)  # the scan follows the status at once; later than this, it was missed then
 
 
 def _t(s: str) -> datetime:
@@ -44,40 +46,50 @@ def spans(points: dict[str, list]) -> dict[datetime, int]:
     return out
 
 
+def _since(found: list[tuple[datetime, int]], at: str, since: str | None, gems: int = 0) -> list[int]:
+    """Where in `found` the wins are that a scan's change holds: all reported since the change
+    before it, however late the scan is (Cardwright was closed, say). A win always gives its
+    reward, so the cards can be counted against the wins. Not when a late scan also gained gems:
+    a rare past four becomes gems, so a win's card may be among them. Without a change before
+    (`since`), only wins just before the scan."""
+    t1, after = _t(at), _t(since) if since else None
+    hits = [i for i, (t, _) in enumerate(found) if t <= t1 and (t > after if after else t1 <= t + WITHIN)]
+    if hits and gems > 0 and t1 > found[hits[0]][0] + WITHIN:
+        return []
+    return hits
+
+
 def cards_won(found: list[tuple[datetime, int]], first_of: dict[datetime, int], at: str, since: str | None,
               card_wins: frozenset[int] | set[int]) -> int:
-    """How many cards the wins last reported before a scan gave."""
-    t1, after = _t(at), _t(since) if since else None
-    hits = [(t, n) for t, n in found if t <= t1 <= t + WITHIN and (after is None or t > after)]
-    if not hits:
-        return 0
-    t, n = hits[-1]
-    return sum(w in card_wins for w in range(first_of.get(t, n), n + 1))
+    """How many cards the wins reported since the change before a scan gave."""
+    return sum(w in card_wins for i in _since(found, at, since)
+               for w in range(first_of.get(*found[i]), found[i][1] + 1))
 
 
 def annotate_several(parts: list[dict], found: list[tuple[datetime, int]], first_of: dict[datetime, int], since: str | None,
-                     card_wins: frozenset[int] | set[int], gold_of: dict[int, int]) -> None:
-    """Several wins reported at once ("Daily wins 10-15"): `parts`, the entries of one scan, name
+                     card_wins: frozenset[int] | set[int], gold_of: dict[int, int], gems: int = 0) -> None:
+    """Several wins in one scan ("Daily wins 10-15"): `parts`, the entries of one scan, name
     the received cards after them when they are exactly as many as those wins give, with nothing
     else in the entry. The wins' gold moves to it. Otherwise nothing is named: the wins are taken
     out of `found`, so a card is not said to be the last win's."""
-    at, after = _t(parts[0]["at"]), _t(since) if since else None
-    hits = [i for i, (t, n) in enumerate(found) if t <= at <= t + WITHIN and (after is None or t > after)]
+    hits = _since(found, parts[0]["at"], since, gems)
     if not hits:
         return
-    t, n = found[hits[-1]]
-    first = first_of.get(t, n)
-    won = range(first, n + 1)
+    won = [w for i in hits for w in range(first_of.get(*found[i]), found[i][1] + 1)]
+    first, n = won[0], won[-1]
+    if won != list(range(first, n + 1)):
+        return  # of two days
     cards = sum(w in card_wins for w in won)
     if first == n or cards < 2:
         return  # one win, or one card among them: named as usual
-    found.pop(hits[-1])
+    for i in reversed(hits):
+        found.pop(i)
     for e in parts:
         if not is_plain(e.get("title")) or any(e.get(k) for k in ("opened", "packs", "wildcards", "vault", "duplicates")):
             continue
         if any(c["delta"] < 0 for c in e.get("cards", [])) or sum(c["delta"] for c in e.get("cards", [])) != cards:
             continue
-        e["daily_win"], e["title"] = n, f"Daily wins {first}\u2013{n}"
+        e["daily_win"], e["first_win"], e["title"] = n, first, f"Daily wins {first}\u2013{n}"
         gold = sum(gold_of.get(w, 0) for w in won)
         if e is not parts[0]:  # split() leaves the scan's gold with its first part
             parts[0]["gold"], e["gold"] = parts[0].get("gold", 0) - gold, e.get("gold", 0) + gold
@@ -85,23 +97,58 @@ def annotate_several(parts: list[dict], found: list[tuple[datetime, int]], first
 
 
 def annotate(entry: dict, found: list[tuple[datetime, int]], since: str | None,
-             card_wins: frozenset[int] | set[int] = CARD_WINS) -> None:
-    """Name a plain entry of received cards after the daily win reported last before it, since the
-    entry before it (`since`, its time): the latest such win, so a gold win just before a card win
-    doesn't take its place. Each win names one entry: it is taken out of `found` once used."""
+             card_wins: frozenset[int] | set[int] = CARD_WINS, gems: int = 0) -> None:
+    """Name a plain entry of one received card after the daily win that gave it: the only card win
+    since the entry before it (`since`, its time). Each win names one entry: it is taken out of
+    `found` once used."""
     if not is_plain(entry.get("title")) or entry.get("opened") or entry.get("packs"):
         return
     gained = sum(c["delta"] for c in entry.get("cards", []) if c["delta"] > 0)
     past_four = sum((entry.get("duplicates") or {}).values())
     if gained + past_four != 1 or any(c["delta"] < 0 for c in entry.get("cards", [])):
         return  # only the win's one card: with more, which one was the win's isn't known (never one entry for both)
-    at, after = _t(entry["at"]), _t(since) if since else None
-    hits = [i for i, (t, _) in enumerate(found) if t <= at <= t + WITHIN and (after is None or t > after)]
-    if not hits or found[hits[-1]][1] not in card_wins:
-        return  # no win, or the win's reward holds no card: the card came from something else
-    n = found.pop(hits[-1])[1]
+    hits = [i for i in _since(found, entry["at"], since, gems) if found[i][1] in card_wins]
+    if len(hits) != 1:
+        return  # no win whose reward holds a card: it came from something else. Several: not all there
+    if entry.get("cards") and entry.get("vault") and _t(entry["at"]) > found[hits[0]][0] + WITHIN:
+        return  # a late scan with a copy past four besides: either may be the win's
+    n = found.pop(hits[0])[1]
     entry["daily_win"] = n
     entry["title"] = f"Daily win {n}"
+
+
+def merge(entries: list[dict], points: dict[str, list], card_wins: frozenset[int] | set[int]) -> list[dict]:
+    """Daily wins next to each other in History, of one day: one "Daily wins 5\u201315" entry, at the
+    last one's time. Not when a win that gives a card is missing in between: its card is in another
+    entry. Each card keeps the change it came with (`src`), as with crafts."""
+    times = sorted((_t(at), reset) for at, (_, reset) in points.items())
+
+    def day(e: dict) -> str | None:
+        i = bisect_right(times, _t(e["at"]), key=lambda t: t[0])
+        return times[i - 1][1] if i else None
+
+    def only_win(e: dict) -> bool:
+        return bool(e.get("daily_win")) and not any(
+            e.get(k) for k in ("opened", "packs", "cosmetics", "jump_in", "event", "draft"))
+
+    def cards(e: dict) -> list[dict]:
+        src = {"id": e.get("id"), "at": e["at"], "since": e.get("since")}
+        return [{"src": src, **c} for c in e.get("cards", [])]
+
+    out: list[dict] = []
+    for e in entries:
+        last = out[-1] if out else None
+        if last and only_win(last) and only_win(e) and day(last) == day(e):
+            first, then = last.get("first_win", last["daily_win"]), e.get("first_win", e["daily_win"])
+            if last["daily_win"] < then and not any(w in card_wins for w in range(last["daily_win"] + 1, then)):
+                both = {k: dict(Counter(last.get(k) or {}) + Counter(e.get(k) or {})) for k in ("wildcards", "duplicates")}
+                out[-1] = {**e, **both, "cards": cards(last) + cards(e), "first_win": first,
+                           "gold": last.get("gold", 0) + e.get("gold", 0), "gems": last.get("gems", 0) + e.get("gems", 0),
+                           "vault": round(last.get("vault", 0) + e.get("vault", 0), 2),
+                           "title": f"Daily wins {first}\u2013{e['daily_win']}"}
+                continue
+        out.append(e)
+    return out
 
 
 def annotate_gold(entry: dict, found: list[tuple[datetime, int]], since: str | None,
