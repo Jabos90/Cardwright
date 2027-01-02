@@ -175,6 +175,30 @@ def _merge_crafts(entries: list[dict]) -> list[dict]:
     return out
 
 
+def _merge_packs(entries: list[dict]) -> list[dict]:
+    """Packs bought or gained and opened right away: one "Opened N packs" entry, with the badges of
+    getting them (packs, gold, gems). Only when the packs opened are exactly the ones just got,
+    and History has nothing in between."""
+    def got(e: dict) -> Counter | None:
+        if not re.fullmatch(r"(Bought|Gained) \d+ packs?", e.get("title") or "") or any(
+                e.get(k) for k in ("cards", "opened", "wildcards", "vault", "cosmetics", "jump_in", "event", "draft", "daily_win")):
+            return None
+        sets = Counter()
+        for p in e.get("packs", []):
+            sets[p["set"]] += p["delta"]
+        return sets
+    out: list[dict] = []
+    for e in entries:
+        if out and e.get("opened") and not e.get("packs") and re.fullmatch(r"Opened \d+ packs?", e.get("title") or ""):
+            sets = Counter(b["set"] for b in e["opened"])
+            if all(sets) and got(out[-1]) == sets:  # an unknown set proves nothing
+                last = out.pop()
+                e = {**e, "packs": last["packs"], "gold": last.get("gold", 0) + e.get("gold", 0),
+                     "gems": last.get("gems", 0) + e.get("gems", 0)}
+        out.append(e)
+    return out
+
+
 @dataclass
 class Workspace:
     card_db: CardDB | None = None
@@ -912,7 +936,7 @@ class Workspace:
                 if c.get("cosmetic") and c.get("grp_id"):
                     c["owned"] = owned.get(c["name"], 0)
         # entries of only gold or gems (daily wins, quests): not worth a line; vault progress is always shown
-        entries = _merge_crafts([e for e in entries if not e.get("drop") and not _currency_only(e)])[::-1]
+        entries = _merge_packs(_merge_crafts([e for e in entries if not e.get("drop") and not _currency_only(e)]))[::-1]
         total = len(entries)
         entries = entries[offset:None if limit is None else offset + limit]
         self._mark_needed(entries, formats, precons)

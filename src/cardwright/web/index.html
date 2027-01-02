@@ -2171,9 +2171,9 @@ function historyEntry(e, setNames) {
   if (e.baseline) {
     chip(`${e.unique.toLocaleString()} Cards · ${e.copies.toLocaleString()} Copies`, 0);
   } else {
-    for (const p of e.packs || []) chip(`${signed(p.delta)} ${p.set ? (setNames[p.set] || p.set) : "Unknown"} pack${Math.abs(p.delta) === 1 ? "" : "s"}`, p.delta);
     if (e.vault) chip(`${signed(e.vault)}% vault`, e.vault, e.vault_total != null ? `Vault: ${e.vault_total.toFixed(1)}%` : "");
     for (const [r, n] of RARITIES.filter(r => e.wildcards?.[r]).map(r => [r, e.wildcards[r]])) chip(`${signed(n)} ${r} wildcard${Math.abs(n) === 1 ? "" : "s"}`, n);
+    for (const p of e.packs || []) chip(`${signed(p.delta)} ${p.set ? (setNames[p.set] || p.set) : "Unknown"} pack${Math.abs(p.delta) === 1 ? "" : "s"}`, p.delta);
     if (e.gold) chip(`${signed(e.gold)} gold`, e.gold);
     if (e.gems) chip(`${signed(e.gems)} gems`, e.gems);
     for (const [t, n] of Object.entries(e.draft?.tokens || {})) chip(`${signed(n)} ${t}${Math.abs(n) === 1 ? "" : "s"}`, n, "Paid to enter");

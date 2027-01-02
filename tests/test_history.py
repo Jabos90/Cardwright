@@ -631,6 +631,27 @@ def test_crafts_of_one_visit_are_one_entry():
     assert out[0]["wildcards"] == {"rare": -2} and [c["src"]["id"] for c in out[0]["cards"]] == [1, 2]
 
 
+def test_packs_opened_right_away_are_one_entry():
+    def got(verb, gold, **sets):
+        n = sum(sets.values())
+        return {"title": f"{verb} {n} pack{'s' if n != 1 else ''}", "gold": gold, "gems": 0,
+                "packs": [{"set": s, "delta": d} for s, d in sets.items()]}
+    def opened(*sets):
+        return {"title": f"Opened {len(sets)} pack{'s' if len(sets) != 1 else ''}", "gold": 0, "gems": 0,
+                "opened": [{"set": s, "cards": []} for s in sets]}
+    titles = lambda *es: [e["title"] for e in workspace._merge_packs(list(es))]
+    out = workspace._merge_packs([got("Bought", -2000, AAA=1, BBB=1), opened("BBB", "AAA")])
+    assert [(e["title"], e["gold"], len(e["packs"]), len(e["opened"])) for e in out] == [("Opened 2 packs", -2000, 2, 2)]
+    assert titles(got("Gained", 0, AAA=1), opened("AAA")) == ["Opened 1 pack"]
+    for es in ([got("Gained", 0, AAA=1), opened("BBB")],  # another pack
+               [got("Gained", 0, AAA=1), opened("AAA", "AAA")],  # more than were got
+               [got("Gained", 0, AAA=2), opened("AAA")],  # fewer
+               [got("Gained", 0, AAA=1), {"title": "Daily win 1"}, opened("AAA")],  # something in between
+               [{**got("Gained", 0, AAA=1), "packs": [{"set": None, "delta": 1}]}, opened(None)],  # unknown set
+               [{**got("Bought", -900, AAA=1), "title": "Bought 4 items", "cosmetics": [{}]}, opened("AAA")]):
+        assert titles(*es) == [e["title"] for e in es]
+
+
 def test_bug_report_zip(card_db):
     import io, sqlite3, zipfile
     db = workspace.store()
