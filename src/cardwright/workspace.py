@@ -24,11 +24,11 @@ from .logparse import Deck, LogParseError, LogState, iter_messages, parse_files,
 from .sources import drop_rates, jumpin_packets
 from .sources.memory import MemorySnapshot, ReaderError, parse_output, run_reader
 from .store import Store
-from .core import cosmetics, dailywins, drafts, events, jumpin, wctrack
+from .core import cosmetics, dailywins, drafts, events, jumpin, merge, wctrack
 from .core import precons as precon_decks
 from .redact import clean as redact
 from .core.collations import FIXED as FIXED_COLLATIONS, GOLDEN, KNOWN as KNOWN_COLLATIONS
-from .core.history import baseline, change, learn_collations, merged, record, split, track_of
+from .core.history import baseline, change, learn_collations, record, split, track_of
 
 BAN_FORMAT = "HistoricBrawl"  # Arena's Brawl (the user's format); its ban list marks cards on EDHREC
 COMMANDER_BAN_FORMAT = "HistoricBrawlRanked"  # Ranked Brawl: cards that may not be the commander
@@ -146,57 +146,6 @@ def newest_log(files: list[Path]) -> tuple[Path, datetime]:
     if best is None:
         raise LogParseError(f"no Player log with a startup message among {[str(f) for f in files]}")
     return best
-
-
-def _merge_crafts(entries: list[dict]) -> list[dict]:
-    """Crafts of one visit to the deck views (a scan each time the deck builder is left), next to
-    each other in History: one "Crafted N cards" entry, at the last one's time. Each card keeps
-    the change it came with (`src`), so whether a deck needed it is judged as before."""
-    def plain_craft(e: dict) -> bool:
-        return bool(e.get("visit")) and (e.get("title") or "").startswith("Crafted ") and not any(
-            e.get(k) for k in ("opened", "packs", "cosmetics", "jump_in", "event", "daily_win"))
-    out: list[dict] = []
-    for e in entries:
-        last = out[-1] if out else None
-        if last and plain_craft(last) and plain_craft(e) and last["visit"] == e["visit"]:
-            src = lambda x: {"id": x.get("id"), "at": x["at"], "since": x.get("since")}
-            cards = [{"src": c.get("src") or src(last), **c} for c in last["cards"]] + \
-                    [{"src": src(e), **c} for c in e["cards"]]
-            wc = dict(last.get("wildcards", {}))
-            for r, n in e.get("wildcards", {}).items():
-                wc[r] = wc.get(r, 0) + n
-            n = sum(c["delta"] for c in cards if c["delta"] > 0)
-            out[-1] = {**e, "cards": cards, "wildcards": {r: k for r, k in wc.items() if k},
-                       "gold": last.get("gold", 0) + e.get("gold", 0), "gems": last.get("gems", 0) + e.get("gems", 0),
-                       "vault": round(last.get("vault", 0) + e.get("vault", 0), 2),
-                       "title": f"Crafted {n} card{'s' if n != 1 else ''}", "merged": merged(last, e)}
-        else:
-            out.append(e)
-    return out
-
-
-def _merge_packs(entries: list[dict]) -> list[dict]:
-    """Packs bought or gained and opened right away: one "Opened N packs" entry, with the badges of
-    getting them (packs, gold, gems). Only when the packs opened are exactly the ones just got,
-    and History has nothing in between."""
-    def got(e: dict) -> Counter | None:
-        if not re.fullmatch(r"(Bought|Gained) \d+ packs?", e.get("title") or "") or any(
-                e.get(k) for k in ("cards", "opened", "wildcards", "vault", "cosmetics", "jump_in", "event", "draft", "daily_win")):
-            return None
-        sets = Counter()
-        for p in e.get("packs", []):
-            sets[p["set"]] += p["delta"]
-        return sets
-    out: list[dict] = []
-    for e in entries:
-        if out and e.get("opened") and not e.get("packs") and re.fullmatch(r"Opened \d+ packs?", e.get("title") or ""):
-            sets = Counter(b["set"] for b in e["opened"])
-            if all(sets) and got(out[-1]) == sets:  # an unknown set proves nothing
-                last = out.pop()
-                e = {**e, "packs": last["packs"], "gold": last.get("gold", 0) + e.get("gold", 0),
-                     "gems": last.get("gems", 0) + e.get("gems", 0), "merged": merged(last, e)}
-        out.append(e)
-    return out
 
 
 @dataclass
@@ -937,7 +886,7 @@ class Workspace:
                     c["owned"] = owned.get(c["name"], 0)
         # entries of only gold or gems (daily wins, quests): not worth a line; vault progress is always shown
         entries = [e for e in entries if not e.get("drop") and not _currency_only(e)]
-        entries = dailywins.merge(_merge_packs(_merge_crafts(entries)), db.get("daily_points", {}), card_wins)[::-1]
+        entries = dailywins.merge(merge.merge(entries), db.get("daily_points", {}), card_wins)[::-1]
         total = len(entries)
         entries = entries[offset:None if limit is None else offset + limit]
         self._mark_needed(entries, formats, precons)

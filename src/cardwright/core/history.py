@@ -324,12 +324,6 @@ def own_entry(entry: dict) -> dict:
 GENERIC = ("Collection changed", "Currency changed")
 
 
-def merged(*entries: dict) -> list[dict]:
-    """The entries one History entry was made from, each with its own time and title (shown when
-    hovering the time)."""
-    return [m for e in entries for m in e.get("merged") or [{"at": e["at"], "title": e["title"]}]]
-
-
 def is_plain(title: str | None) -> bool:
     return title is None or title in GENERIC or title.startswith("Received ")
 

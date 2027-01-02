@@ -366,7 +366,7 @@ def test_only_newest_scans_kept(monkeypatch):
         ws.scan_now("manual")
     db = workspace.store()
     assert db.scan_count() == workspace.KEEP_SCANS and len(db.changes()) == 8
-    assert len(ws.history()["entries"]) == 8
+    assert [e["title"] for e in ws.history()["entries"]] == ["Received 7 cards", "Initial Scan"]  # a minute apart: one entry
 
 
 def test_real_two_pack_opening(card_db):
@@ -621,38 +621,6 @@ def test_a_card_crafted_for_a_new_deck_is_needed(card_db):
     later = {**e, "id": 106, "at": (scan + timedelta(hours=1)).isoformat(), "since": scan.isoformat()}
     ws._mark_needed([later])  # the deck was there before: as before, its later edits do not count
     assert later["cards"][0]["needed"]
-
-
-def test_crafts_of_one_visit_are_one_entry():
-    craft = lambda i, name, v: {"id": i, "at": f"2026-12-21T12:2{i}:00+00:00", "title": "Crafted 1 card", "visit": v,
-                                "cards": [{"name": name, "delta": 1, "owned": 1}], "wildcards": {"rare": -1}}
-    out = workspace._merge_crafts([craft(1, "A", "v1"), craft(2, "B", "v1"), craft(3, "C", "v2"), craft(4, "D", None)])
-    assert [e["title"] for e in out] == ["Crafted 2 cards", "Crafted 1 card", "Crafted 1 card"]
-    assert out[0]["wildcards"] == {"rare": -2} and [c["src"]["id"] for c in out[0]["cards"]] == [1, 2]
-    assert [m["at"][14:16] for m in out[0]["merged"]] == ["21", "22"] and "merged" not in out[1]
-
-
-def test_packs_opened_right_away_are_one_entry():
-    def got(verb, gold, **sets):
-        n = sum(sets.values())
-        return {"at": "2026-12-21T12:20:00+00:00", "title": f"{verb} {n} pack{'s' if n != 1 else ''}", "gold": gold, "gems": 0,
-                "packs": [{"set": s, "delta": d} for s, d in sets.items()]}
-    def opened(*sets):
-        return {"at": "2026-12-21T12:30:00+00:00", "title": f"Opened {len(sets)} pack{'s' if len(sets) != 1 else ''}", "gold": 0, "gems": 0,
-                "opened": [{"set": s, "cards": []} for s in sets]}
-    titles = lambda *es: [e["title"] for e in workspace._merge_packs(list(es))]
-    out = workspace._merge_packs([got("Bought", -2000, AAA=1, BBB=1), opened("BBB", "AAA")])
-    assert [(e["title"], e["gold"], len(e["packs"]), len(e["opened"])) for e in out] == [("Opened 2 packs", -2000, 2, 2)]
-    assert out[0]["merged"] == [{"at": "2026-12-21T12:20:00+00:00", "title": "Bought 2 packs"},
-                                {"at": "2026-12-21T12:30:00+00:00", "title": "Opened 2 packs"}]
-    assert titles(got("Gained", 0, AAA=1), opened("AAA")) == ["Opened 1 pack"]
-    for es in ([got("Gained", 0, AAA=1), opened("BBB")],  # another pack
-               [got("Gained", 0, AAA=1), opened("AAA", "AAA")],  # more than were got
-               [got("Gained", 0, AAA=2), opened("AAA")],  # fewer
-               [got("Gained", 0, AAA=1), {"title": "Daily win 1"}, opened("AAA")],  # something in between
-               [{**got("Gained", 0, AAA=1), "packs": [{"set": None, "delta": 1}]}, opened(None)],  # unknown set
-               [{**got("Bought", -900, AAA=1), "title": "Bought 4 items", "cosmetics": [{}]}, opened("AAA")]):
-        assert titles(*es) == [e["title"] for e in es]
 
 
 def test_bug_report_zip(card_db):

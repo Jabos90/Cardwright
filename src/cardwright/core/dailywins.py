@@ -5,10 +5,10 @@ holds that win's reward. A card win's entry is named after it: "Daily win 7"."""
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections import Counter
 from datetime import datetime, timedelta
 
-from .history import is_plain, merged, own_entry
+from .history import is_plain, own_entry
+from .merge import join
 
 # The wins whose reward holds a card (Arena's daily track; the log's own descriptions, when it has
 # them, take precedence): a card that comes with any other win came from something else, such as a
@@ -131,21 +131,13 @@ def merge(entries: list[dict], points: dict[str, list], card_wins: frozenset[int
         return bool(e.get("daily_win")) and not any(
             e.get(k) for k in ("opened", "packs", "cosmetics", "jump_in", "event", "draft"))
 
-    def cards(e: dict) -> list[dict]:
-        src = {"id": e.get("id"), "at": e["at"], "since": e.get("since")}
-        return [{"src": src, **c} for c in e.get("cards", [])]
-
     out: list[dict] = []
     for e in entries:
         last = out[-1] if out else None
         if last and only_win(last) and only_win(e) and day(last) == day(e):
             first, then = last.get("first_win", last["daily_win"]), e.get("first_win", e["daily_win"])
             if last["daily_win"] < then and not any(w in card_wins for w in range(last["daily_win"] + 1, then)):
-                both = {k: dict(Counter(last.get(k) or {}) + Counter(e.get(k) or {})) for k in ("wildcards", "duplicates")}
-                out[-1] = {**e, **both, "cards": cards(last) + cards(e), "first_win": first, "merged": merged(last, e),
-                           "gold": last.get("gold", 0) + e.get("gold", 0), "gems": last.get("gems", 0) + e.get("gems", 0),
-                           "vault": round(last.get("vault", 0) + e.get("vault", 0), 2),
-                           "title": f"Daily wins {first}\u2013{e['daily_win']}"}
+                out[-1] = {**join(last, e, f"Daily wins {first}\u2013{e['daily_win']}"), "first_win": first}
                 continue
         out.append(e)
     return out
